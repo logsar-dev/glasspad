@@ -1,0 +1,6 @@
+{
+  "name": "Glasspad",
+  "description": "A semi-transparent frosted-glass notepad with Always-on-Top floating support, switchable dark and light themes, Markdown checklists, and local auto-save.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

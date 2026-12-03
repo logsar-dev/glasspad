@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --glass-alpha: 0.78;
+  --glass-sidebar-alpha: 0.72;
+  --glass-blur: 18px;
+  --glass-surface-rgb: 255, 255, 255;
+  --glass-sidebar-rgb: 248, 250, 252;
+  --glass-border: rgba(15, 23, 42, 0.13);
+  --glass-inner-divider: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 24px 64px -16px rgba(15, 23, 42, 0.18), 0 4px 16px -4px rgba(15, 23, 42, 0.08);
+}
+
+.dark {
+  --glass-surface-rgb: 15, 23, 42;
+  --glass-sidebar-rgb: 11, 17, 30;
+  --glass-border: rgba(148, 163, 184, 0.22);
+  --glass-inner-divider: rgba(148, 163, 184, 0.12);
+  --glass-shadow: 0 28px 72px -16px rgba(2, 6, 23, 0.65), 0 6px 20px -6px rgba(2, 6, 23, 0.45);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-body);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.glass-shell {
+  background-color: rgba(var(--glass-surface-rgb), var(--glass-alpha));
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-sidebar {
+  background-color: rgba(var(--glass-sidebar-rgb), var(--glass-sidebar-alpha));
+  border-color: var(--glass-inner-divider);
+}
+
+.glass-popover {
+  background-color: rgba(var(--glass-surface-rgb), 0.94);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-divider {
+  border-color: var(--glass-inner-divider);
+}
+
+.sticky-surface {
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.sticky-tint-glass {
+  background-color: rgba(var(--glass-surface-rgb), var(--sticky-alpha, var(--glass-alpha)));
+}
+
+.sticky-tint-amber {
+  background-color: rgba(254, 249, 231, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(217, 119, 6, 0.24);
+}
+.dark .sticky-tint-amber {
+  background-color: rgba(45, 34, 18, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.sticky-tint-sage {
+  background-color: rgba(238, 248, 242, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(22, 163, 74, 0.22);
+}
+.dark .sticky-tint-sage {
+  background-color: rgba(18, 40, 32, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(52, 211, 153, 0.26);
+}
+
+.sticky-tint-sky {
+  background-color: rgba(239, 246, 255, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(37, 99, 235, 0.22);
+}
+.dark .sticky-tint-sky {
+  background-color: rgba(18, 32, 54, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+.sticky-tint-rose {
+  background-color: rgba(253, 242, 246, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(225, 29, 72, 0.2);
+}
+.dark .sticky-tint-rose {
+  background-color: rgba(48, 22, 34, var(--sticky-alpha, var(--glass-alpha)));
+  border-color: rgba(251, 113, 133, 0.26);
+}
+
+.glass-grid-backdrop {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(15, 23, 42, 0.14) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.dark .glass-grid-backdrop {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.16) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* Adaptive ink legibility when opacity is turned very low */
+.glass-legible-text {
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.45);
+}
+
+.dark .glass-legible-text {
+  text-shadow: 0 1px 3px rgba(2, 6, 23, 0.65);
+}
+
+/* Refined minimal scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.32) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.32);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.5);
+}
+
+/* Custom range sliders */
+input[type='range'].glass-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.28);
+  outline: none;
+}
+
+input[type='range'].glass-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #2563eb;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark input[type='range'].glass-slider::-webkit-slider-thumb {
+  background: #3b82f6;
+  border-color: #0f172a;
+}
+
+input[type='range'].glass-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
