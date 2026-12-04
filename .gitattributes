@@ -1,0 +1,17 @@
+# Keep LF line endings in the repo and on every checkout, including Windows CI,
+# so Prettier and rustfmt see the same files on all systems.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never touch line endings
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.db binary
