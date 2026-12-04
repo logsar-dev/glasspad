@@ -1,7 +1,9 @@
 use std::sync::mpsc;
 
 use tauri::WebviewWindow;
-use window_vibrancy::{apply_vibrancy, clear_vibrancy, Error, NSVisualEffectMaterial};
+use window_vibrancy::{
+    apply_vibrancy, clear_vibrancy, Error, NSVisualEffectMaterial, NSVisualEffectState,
+};
 
 use super::GlassStrength;
 
@@ -40,7 +42,8 @@ fn apply_glass_direct(window: &WebviewWindow, strength: GlassStrength) -> Result
 
 fn apply_material(window: &WebviewWindow, material: NSVisualEffectMaterial) -> Result<(), Error> {
     // Clear any existing NSVisualEffectView before adding the new one so live
-    // strength switches do not stack vibrancy views.
+    // strength switches do not stack vibrancy views. Keep the vibrancy active
+    // even when unfocused because floating notes stay behind other active apps.
     let _ = clear_vibrancy(window);
-    apply_vibrancy(window, material, None, None)
+    apply_vibrancy(window, material, Some(NSVisualEffectState::Active), None)
 }

@@ -34,7 +34,11 @@ fn main() {
                 .get_webview_window("main")
                 .ok_or_else(|| "Main window not found during startup".to_string())?;
 
-            platform::apply_glass(&main_window, GlassStrength::Medium)?;
+            // Native glass is cosmetic; keep opening the window with the CSS
+            // tint fallback if the OS or driver rejects the effect.
+            if let Err(err) = platform::apply_glass(&main_window, GlassStrength::Medium) {
+                eprintln!("Glass Notes: failed to apply startup glass effect: {err}");
+            }
 
             Ok(())
         })
