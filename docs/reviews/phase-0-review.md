@@ -85,3 +85,17 @@ shows. Keep returning the error from `set_glass_strength` so the UI can show it.
 
 Decision: Phase 1 may start (it is platform-neutral Rust and SQLite). CI must be
 green, and the Windows installer tested, before Phase 3 starts.
+
+## CI result
+
+- Repo moved to `logsar-dev/glasspad`. Run 47355655188 passed on both jobs:
+  macOS universal (16m41s) and Windows x64 (25m43s), installers uploaded.
+- Windows lint failed first on CRLF line endings; fixed with `.gitattributes`
+  (`* text=auto eol=lf`).
+- Follow-up (any phase): GitHub warns that actions/checkout@v4,
+  actions/setup-node@v4, actions/upload-artifact@v4 and pnpm/action-setup@v4 run
+  on deprecated Node.js 20. Bump them to their current major versions.
+
+Still open, owner checks by eye (required before Phase 3, not before Phase 1):
+- [ ] macOS: blur stays when another app is focused.
+- [ ] Windows 11: installer from the run's artifacts opens with Acrylic glass.
