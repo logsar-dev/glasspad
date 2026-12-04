@@ -72,3 +72,16 @@ shows. Keep returning the error from `set_glass_strength` so the UI can show it.
 - [ ] CI green on both jobs (link the run in the commit message or report).
 - [ ] Windows installer tested on Windows 11.
 - [ ] Phase 0 status set back to "Done" in `AGENTS.md`.
+
+## Re-review (fixes)
+
+- Issue 2: verified. `apply_material` now passes `Some(NSVisualEffectState::Active)`.
+  Owner still to confirm by eye: run the app, click another app, blur stays.
+- Issue 3: verified. Startup logs the glass error and continues.
+- Phase 3 items 4-6: recorded in `phase-3.md`. Good.
+- Issue 1: repo pushed to `01logstar/glass-notes`, but every Actions run ends in
+  `startup_failure` with no jobs, on this and another private repo of the same
+  account. This is an account billing/Actions block, not the workflow. Owner action.
+
+Decision: Phase 1 may start (it is platform-neutral Rust and SQLite). CI must be
+green, and the Windows installer tested, before Phase 3 starts.

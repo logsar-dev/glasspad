@@ -14,7 +14,7 @@ copied below.
 
 ## Current phase
 
-**Phase 0 — Setup and CI.** Brief: `docs/phases/phase-0.md`.
+**Phase 1 — Store and sync.** Brief: `docs/phases/phase-1.md`.
 
 Briefs for every phase are in `docs/phases/phase-0.md` to `phase-8.md`. Work only
 on the current phase; later briefs are for context. Do not start the next phase
@@ -130,8 +130,8 @@ docs/phases/         one brief per phase
 
 | Phase | Name | Status |
 | --- | --- | --- |
-| 0 | Setup and CI | In review — see docs/reviews/phase-0-review.md |
-| 1 | Store and sync | Not started |
+| 0 | Setup and CI | Done locally; CI blocked by GitHub billing (must be green before Phase 3) |
+| 1 | Store and sync | In progress |
 | 2 | Core editor | Not started |
 | 3 | Glass and settings | Not started |
 | 4 | Float on Top | Not started |
