@@ -130,7 +130,7 @@ docs/phases/         one brief per phase
 
 | Phase | Name | Status |
 | --- | --- | --- |
-| 0 | Setup and CI | In progress |
+| 0 | Setup and CI | Done |
 | 1 | Store and sync | Not started |
 | 2 | Core editor | Not started |
 | 3 | Glass and settings | Not started |
