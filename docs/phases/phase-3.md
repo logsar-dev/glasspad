@@ -24,6 +24,13 @@ Goal: the full glass look with live settings. Read `AGENTS.md` first. Phase 2 mu
 8. Windows Acrylic drag workaround: on window move start, switch to tint only;
    restore Acrylic 150 ms after the move ends.
 9. Fonts: system UI font (`-apple-system` / `Segoe UI Variable`, fallback `Segoe UI`).
+10. Phase 0 review follow-ups:
+    - Avoid double tint on Windows (use a near-transparent Acrylic tint so CSS
+      Surface Opacity controls opacity and Light Glass does not clash with a
+      hard-coded dark Acrylic tint, or pass the theme tint into `apply_glass`).
+    - Round main window `.shell` corners (about 10 px) with `overflow: hidden`.
+    - Check `"shadow": true` on Windows 10 for any thin light border; set to
+      `false` if it looks wrong.
 
 ## Tests
 
