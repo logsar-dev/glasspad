@@ -1,0 +1,93 @@
+.titleBar {
+  height: var(--titlebar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+}
+
+.windows {
+  padding-right: 0;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+}
+
+.macControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 44px;
+}
+
+.macSpacer {
+  width: 44px;
+}
+
+.macButton {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  padding: 0;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+.macButton:hover {
+  filter: brightness(1.12);
+}
+
+.macButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.macClose {
+  background-color: var(--macos-close);
+}
+
+.macMinimize {
+  background-color: var(--macos-minimize);
+}
+
+.winControls {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.winButton {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.winButton:hover {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.winButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.winClose:hover {
+  background-color: var(--windows-close-hover);
+  color: #ffffff;
+}
