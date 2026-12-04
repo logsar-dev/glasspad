@@ -17,7 +17,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-os": "^2.4.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
