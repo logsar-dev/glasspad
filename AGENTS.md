@@ -133,7 +133,7 @@ docs/phases/         one brief per phase
 | Phase | Name | Status |
 | --- | --- | --- |
 | 0 | Setup and CI | Done — CI green; Windows 11 visual check pending (before Phase 3) |
-| 1 | Store and sync | In progress |
+| 1 | Store and sync | Done |
 | 2 | Core editor | Not started |
 | 3 | Glass and settings | Not started |
 | 4 | Float on Top | Not started |
