@@ -1,0 +1,141 @@
+# AGENTS.md — Glass Notes
+
+Instructions for any AI coding agent working in this repository. Read this whole
+file before every task. If a task conflicts with this file, stop and ask.
+
+## What we are building
+
+Glass Notes is a frosted-glass notepad for macOS and Windows. Notes float above
+other apps as sticky-note windows. One Tauri codebase builds both apps.
+
+The full build plan (decisions, scope, architecture, phases, QA, release) lives in
+the "Glass Notes Build Plan (macOS and Windows)" doc. The parts an agent needs are
+copied below.
+
+## Current phase
+
+**Phase 0 — Setup and CI.** Brief: `docs/phases/phase-0.md`.
+
+Briefs for every phase are in `docs/phases/phase-0.md` to `phase-8.md`. Work only
+on the current phase; later briefs are for context. Do not start the next phase
+until the owner says so. When a phase is finished, update the status table at the bottom of this file.
+
+## Locked decisions (do not change without the owner's approval)
+
+| Area | Decision |
+| --- | --- |
+| App name / identifier | Glass Notes / `app.glassnotes.desktop` |
+| Platforms | macOS 13+ universal (Apple Silicon + Intel); Windows 10 22H2 and 11, x64 |
+| Framework | Tauri 2 |
+| Backend | Rust (stable) — owns storage, windows and platform code |
+| Interface | React 19 + TypeScript (strict) + Vite |
+| Package manager | pnpm |
+| Editor | CodeMirror 6, Markdown mode; notes are stored as plain Markdown |
+| Interface state | Zustand, one store per window, mirroring the Rust store |
+| Source of truth | Rust store; windows send commands and receive change events |
+| Database | SQLite via rusqlite (bundled), WAL mode, FTS5 for search |
+| Styling | CSS variables in `src/theme/tokens.css` + CSS Modules. No Tailwind, no UI kit |
+| Glass | `window-vibrancy`: macOS native glass; Windows Acrylic (Mica optional) |
+| Floating windows | macOS `tauri-nspanel` (v2 branch, macOS-only dependency); Windows always-on-top |
+| Window frame | No system frame; custom title bar per OS |
+| Plugins | global-shortcut, autostart, dialog, fs, single-instance, updater, os |
+| Global hotkeys | Ctrl+Option+N / Ctrl+Alt+N new quick note; Ctrl+Option+S / Ctrl+Alt+S show or hide stickies |
+| Tests | Vitest (interface), cargo test (Rust), manual checklist per OS |
+| CI | GitHub Actions, macos-latest and windows-latest |
+| Signing (Phase 8 only) | Apple Developer ID + notarization; Azure Trusted Signing |
+| Updates (Phase 8 only) | Tauri updater reading GitHub Releases |
+
+Use the latest stable versions at setup time and keep them locked in
+`Cargo.lock` and `pnpm-lock.yaml`. Do not upgrade major versions without asking.
+
+## Project layout
+
+```text
+src-tauri/src/
+  main.rs            app start, plugins, tray
+  commands.rs        functions the interface calls
+  events.rs          change events sent to every window
+  io.rs              import and export
+  store/             SQLite, migrations, search, backups
+  windows/           main window, float mode, sticky windows
+  platform/
+    mod.rs           shared interface (the ONLY entry point to OS code)
+    macos.rs         panels, native glass
+    windows.rs       Acrylic, Mica, top-most
+src/
+  app/               main window: sidebar, tabs, editor
+  sticky/            sticky window
+  components/        title bar, glass panel, toasts, settings
+  editor/            CodeMirror setup, task checkboxes
+  state/             Zustand stores, event listeners
+  theme/             tokens.css, tints, dark and light
+  backdrops/         Studio, Grid, Minimal assets
+tests/               Vitest specs
+.github/workflows/   ci.yml (every push), release.yml (Phase 8)
+docs/phases/         one brief per phase
+```
+
+## Architecture rules
+
+1. **OS-specific code lives only in `src-tauri/src/platform/`.** Everything else
+   calls the shared functions in `platform/mod.rs`. Use `#[cfg(target_os = ...)]`
+   so each file compiles only on its OS. No `if macOS` checks scattered elsewhere.
+2. **Rust is the source of truth.** The interface never writes to disk or holds
+   data that is not also in the Rust store. Changes flow: window -> command ->
+   store -> event -> every window.
+3. **Every window is a thin view.** The main window and each sticky load the same
+   React bundle and pick their view from the window label.
+4. **Glass strength** is one of `Off | Light | Medium | Heavy`.
+   macOS: Light = Popover, Medium = HudWindow, Heavy = UnderWindowBackground.
+   Windows: Acrylic with tint alpha rising with strength; Windows 10 falls back to
+   plain blur; Off removes the effect. Surface opacity is a separate CSS tint layer.
+5. **Never lose user data.** Autosave 300 ms after the last keystroke and on blur,
+   close and quit. Deletes are soft (`deleted_at`) with undo. Schema changes go
+   through numbered migrations.
+6. Keep the window draggable via `data-tauri-drag-region` on the custom title bar.
+   Window buttons: left on macOS, right on Windows.
+
+## Code standards
+
+- TypeScript `strict: true`; no `any` without a comment explaining why.
+- Rust: `cargo fmt`, `cargo clippy -- -D warnings` must pass. No `unwrap()` in
+  app code outside tests; return errors to the interface as readable messages.
+- Small, focused modules. Name files after what they do.
+- Add or update tests for any logic you write (Vitest or cargo test).
+- Comments explain why, not what.
+
+## Workflow
+
+1. Read this file and the current phase brief.
+2. Make a short plan before writing code.
+3. Commit in small steps with clear messages, e.g. `phase-0: add platform glass layer`.
+4. Before saying a task is done, run:
+   - `pnpm lint`
+   - `pnpm test`
+   - `cargo fmt --check` and `cargo clippy -- -D warnings` (in `src-tauri/`)
+   - `pnpm tauri build` (or confirm CI is green on both OSes)
+5. Report what you did, what you could not verify (for example Windows glass
+   without a Windows machine), and any decision you had to make.
+
+## Do not
+
+- Do not change a locked decision; explain the blocker instead.
+- Do not add features from a later phase.
+- Do not add dependencies beyond the list above without asking.
+- Do not commit secrets, certificates, `.env` files or signing keys.
+- Do not disable lint rules, tests or CI checks to make them pass.
+- Do not delete or rewrite user data formats without a migration.
+
+## Phase status
+
+| Phase | Name | Status |
+| --- | --- | --- |
+| 0 | Setup and CI | In progress |
+| 1 | Store and sync | Not started |
+| 2 | Core editor | Not started |
+| 3 | Glass and settings | Not started |
+| 4 | Float on Top | Not started |
+| 5 | Sticky windows | Not started |
+| 6 | System features | Not started |
+| 7 | Backdrops and files | Not started |
+| 8 | Hardening and 1.0 release | Not started |
