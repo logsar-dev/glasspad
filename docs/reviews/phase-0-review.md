@@ -97,5 +97,7 @@ green, and the Windows installer tested, before Phase 3 starts.
   on deprecated Node.js 20. Bump them to their current major versions.
 
 Still open, owner checks by eye (required before Phase 3, not before Phase 1):
-- [ ] macOS: blur stays when another app is focused.
+- [x] macOS: blur stays when another app is focused (owner confirmed).
+- Owner finding: native blur plus the 0.56 tint is too opaque; with glass Off the
+  background is readable. Phase 3 makes Clear (Off) the default at 30% tint.
 - [ ] Windows 11: installer from the run's artifacts opens with Acrylic glass.

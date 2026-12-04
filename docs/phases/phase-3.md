@@ -8,8 +8,13 @@ Goal: the full glass look with live settings. Read `AGENTS.md` first. Phase 2 mu
    (surface tint, text, secondary text, borders, accent, selection, shadows).
 2. Settings (stored in `workspace.settings`, applied live to every window):
    - Theme: Dark Glass / Light Glass / Follow system.
-   - Surface Opacity: 30%-98% slider, step 1 (tint layer alpha).
-   - Glass Strength: Off / Light / Medium / Heavy (calls `apply_glass`).
+   - Surface Opacity: 30%-98% slider, step 1 (tint layer alpha). Default 30%.
+     `--surface-tint` must read its alpha from this setting; today it is
+     hard-coded at 0.56, which hides the background.
+   - Glass Strength: Clear / Light / Medium / Heavy (calls `apply_glass`).
+     "Clear" is the UI label for `GlassStrength::Off`: no native blur, tint only,
+     so the background stays readable. Clear is the default (owner tested:
+     native blur alone hides too much of what is behind the window).
    - Text Size: 12-24 px slider, default 15.
    - Layout: Centered / Floating Pane.
 3. Settings panel: opens from a gear in the title bar and Cmd/Ctrl+, ;

@@ -85,7 +85,9 @@ docs/phases/         one brief per phase
    store -> event -> every window.
 3. **Every window is a thin view.** The main window and each sticky load the same
    React bundle and pick their view from the window label.
-4. **Glass strength** is one of `Off | Light | Medium | Heavy`.
+4. **Glass strength** is one of `Off | Light | Medium | Heavy`. The UI labels
+   `Off` as **Clear** and it is the default, because see-through matters more
+   than blur for this app.
    macOS: Light = Popover, Medium = HudWindow, Heavy = UnderWindowBackground.
    Windows: Acrylic with tint alpha rising with strength; Windows 10 falls back to
    plain blur; Off removes the effect. Surface opacity is a separate CSS tint layer.
