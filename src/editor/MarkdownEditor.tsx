@@ -7,20 +7,23 @@ import {
 } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting } from "@codemirror/language";
-import { Annotation, EditorState } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
-import { AutosaveController } from "./autosave";
+import { AutosaveController, type AutosaveStatus } from "./autosave";
 import { taskCheckboxExtension } from "./checkboxes";
+import {
+  createRemoteSyncTransaction,
+  externalSyncAnnotation,
+} from "./remoteSync";
 import { editorTheme, markdownHighlightStyle } from "./theme";
 import styles from "./MarkdownEditor.module.css";
-
-const externalSyncAnnotation = Annotation.define<boolean>();
 
 export interface MarkdownEditorProps {
   noteId: string;
   body: string;
   onDirtyChange: (noteId: string, dirty: boolean) => void;
+  onSaveStatusChange: (status: AutosaveStatus) => void;
   onSave: (noteId: string, body: string) => Promise<void>;
   flushRef: MutableRefObject<(() => Promise<void>) | null>;
 }
@@ -29,6 +32,7 @@ export function MarkdownEditor({
   noteId,
   body,
   onDirtyChange,
+  onSaveStatusChange,
   onSave,
   flushRef,
 }: MarkdownEditorProps) {
@@ -36,12 +40,17 @@ export function MarkdownEditor({
   const viewRef = useRef<EditorView | null>(null);
   const autosaveRef = useRef<AutosaveController | null>(null);
   const onDirtyChangeRef = useRef(onDirtyChange);
+  const onSaveStatusChangeRef = useRef(onSaveStatusChange);
   const onSaveRef = useRef(onSave);
   const initialBodyRef = useRef(body);
 
   useEffect(() => {
     onDirtyChangeRef.current = onDirtyChange;
   }, [onDirtyChange]);
+
+  useEffect(() => {
+    onSaveStatusChangeRef.current = onSaveStatusChange;
+  }, [onSaveStatusChange]);
 
   useEffect(() => {
     onSaveRef.current = onSave;
@@ -55,9 +64,17 @@ export function MarkdownEditor({
       return;
     }
 
-    const autosave = new AutosaveController(async (id, nextBody) => {
-      await onSaveRef.current(id, nextBody);
-    });
+    const autosave = new AutosaveController(
+      async (id, nextBody) => {
+        await onSaveRef.current(id, nextBody);
+      },
+      {
+        onStatusChange: (id, status) => {
+          onSaveStatusChangeRef.current(status);
+          onDirtyChangeRef.current(id, status !== "saved");
+        },
+      },
+    );
     autosaveRef.current = autosave;
 
     const state = EditorState.create({
@@ -125,10 +142,7 @@ export function MarkdownEditor({
       return;
     }
 
-    view.dispatch({
-      changes: { from: 0, to: currentDoc.length, insert: body },
-      annotations: externalSyncAnnotation.of(true),
-    });
+    view.dispatch(createRemoteSyncTransaction(currentDoc.length, body));
   }, [body, noteId]);
 
   return <div ref={containerRef} className={styles.editorContainer} />;
