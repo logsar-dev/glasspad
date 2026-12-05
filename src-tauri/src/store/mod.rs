@@ -736,22 +736,31 @@ mod tests {
     }
 
     #[test]
-    fn searches_one_thousand_notes_quickly() {
+    fn lists_and_searches_one_thousand_notes_under_50ms() {
         let store = Store::open_in_memory().unwrap();
+        // ~2 KB Markdown body per note to match the realistic Phase 2 performance target.
+        let filler_paragraph = "Glass Notes keeps floating frosted-glass Markdown notes local in SQLite with FTS5 full-text search and automatic daily backups. ";
+        let filler_block = filler_paragraph.repeat(16); // ~2.1 KB
+
         {
             let mut conn = store.lock_conn().unwrap();
             let tx = conn.transaction().unwrap();
             for i in 0..1000 {
                 let id = new_uuid_v7();
                 let body = if i == 777 {
-                    "# Quantum roadmap\nDetailed notes about frosted glass rendering".to_string()
+                    format!(
+                        "# Quantum roadmap\nDetailed notes about frosted glass rendering\n\n{filler_block}\n- [ ] Verify 1,000-note latency"
+                    )
                 } else {
-                    format!("# Daily note {i}\nRoutine status update and checklist item {i}")
+                    format!(
+                        "# Daily note {i}\nRoutine status update and checklist item {i}\n\n{filler_block}\n- [ ] Task {i}"
+                    )
                 };
+                assert!(body.len() >= 2000);
                 let title = derive_title(&body);
                 tx.execute(
                     "INSERT INTO notes (id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at)
-                     VALUES (?1, ?2, ?3, 0, 0, ?4, ?4, NULL)",
+                     VALUES (?1, ?2, ?3, 0, 1, ?4, ?4, NULL)",
                     params![id, title, body, i as i64],
                 )
                 .unwrap();
@@ -759,16 +768,38 @@ mod tests {
             tx.commit().unwrap();
         }
 
-        let start = Instant::now();
+        let list_start = Instant::now();
+        let listed = store.list_notes(NoteFilter::All).unwrap();
+        let list_elapsed = list_start.elapsed();
+
+        assert_eq!(listed.len(), 1000);
+        assert!(listed
+            .iter()
+            .all(|item| item.preview.chars().count() <= 160));
+
+        let search_start = Instant::now();
         let results = store.search_notes("quant").unwrap();
-        let elapsed = start.elapsed();
+        let search_elapsed = search_start.elapsed();
 
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].title, "Quantum roadmap");
-        assert!(
-            elapsed.as_millis() < 50,
-            "Expected 1,000-note search under 50 ms, took {} ms",
-            elapsed.as_millis()
-        );
+
+        #[cfg(not(debug_assertions))]
+        {
+            assert!(
+                list_elapsed.as_millis() < 50,
+                "Expected 1,000-note list_notes under 50 ms in release, took {} ms",
+                list_elapsed.as_millis()
+            );
+            assert!(
+                search_elapsed.as_millis() < 50,
+                "Expected 1,000-note search_notes under 50 ms in release, took {} ms",
+                search_elapsed.as_millis()
+            );
+        }
+        #[cfg(debug_assertions)]
+        {
+            let _ = (list_elapsed, search_elapsed);
+        }
     }
 }

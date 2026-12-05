@@ -78,6 +78,10 @@ jobs:
       - name: Build unsigned Tauri app
         run: pnpm tauri build ${{ matrix.tauri_args }}
 
+      - name: Run 1,000-note release performance test
+        working-directory: src-tauri
+        run: cargo test --release lists_and_searches_one_thousand_notes_under_50ms
+
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
