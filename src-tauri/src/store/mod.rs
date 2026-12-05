@@ -184,6 +184,31 @@ impl Store {
         Ok(items)
     }
 
+    /// Returns the `limit` most recently updated active notes (regardless of pin
+    /// status) for quick access menus such as the system tray.
+    pub fn list_recent_notes(&self, limit: usize) -> Result<Vec<NoteListItem>, String> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, substr(body, 1, 1024), pinned, has_tasks, created_at, updated_at
+                 FROM notes
+                 WHERE deleted_at IS NULL
+                 ORDER BY updated_at DESC, id DESC
+                 LIMIT ?1",
+            )
+            .map_err(|err| format!("Failed to prepare list_recent_notes query: {err}"))?;
+
+        let rows = stmt
+            .query_map([limit as i64], list_item_from_row)
+            .map_err(|err| format!("Failed to execute list_recent_notes query: {err}"))?;
+
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row.map_err(|err| format!("Failed to decode recent note row: {err}"))?);
+        }
+        Ok(items)
+    }
+
     pub fn get_note(&self, id: &str) -> Result<Option<Note>, String> {
         let conn = self.lock_conn()?;
         get_note_by_id(&conn, id)

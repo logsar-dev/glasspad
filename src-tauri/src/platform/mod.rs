@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{Builder, Runtime, WebviewWindow};
+use tauri::{AppHandle, Builder, Runtime, WebviewWindow};
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -77,6 +77,20 @@ pub fn glass_strength_from_settings(settings: Option<&Value>) -> GlassStrength {
         .and_then(Value::as_str)
         .and_then(|raw| raw.parse::<GlassStrength>().ok())
         .unwrap_or_default()
+}
+
+pub fn hide_dock_icon_from_settings(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|value| value.get("hideDockIcon"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+pub fn hide_from_screen_sharing_from_settings(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|value| value.get("hideFromScreenSharing"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
@@ -168,6 +182,75 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     {
         let _ = path;
         Err("Opening folders is only supported on macOS and Windows".to_string())
+    }
+}
+
+/// Shows or hides the Dock icon on macOS (`ActivationPolicy::Regular` vs
+/// `Accessory`). No-op on Windows.
+pub fn set_dock_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::set_dock_visible(app, visible)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::set_dock_visible(app, visible)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (app, visible);
+        Ok(())
+    }
+}
+
+/// Excludes a window from screen capture / screen sharing (`NSWindowSharingNone`
+/// on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows 10 2004+).
+pub fn set_content_protected(window: &WebviewWindow, protected: bool) -> Result<(), String> {
+    window
+        .set_content_protected(protected)
+        .map_err(|err| format!("Failed to update screen-sharing protection: {err}"))
+}
+
+/// Enables or disables click-through (ignoring pointer events) on a window.
+pub fn set_click_through(window: &WebviewWindow, ignore: bool) -> Result<(), String> {
+    window
+        .set_ignore_cursor_events(ignore)
+        .map_err(|err| format!("Failed to update click-through mode: {err}"))
+}
+
+pub fn tray_icon_bytes() -> &'static [u8] {
+    #[cfg(target_os = "macos")]
+    {
+        macos::tray_icon_bytes()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::tray_icon_bytes()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        include_bytes!("../../icons/32x32.png")
+    }
+}
+
+pub fn tray_icon_as_template() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::tray_icon_as_template()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::tray_icon_as_template()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
     }
 }
 

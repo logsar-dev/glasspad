@@ -4,7 +4,7 @@ use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use tauri::{Builder, Runtime, WebviewWindow};
+use tauri::{AppHandle, Builder, Runtime, WebviewWindow};
 use tauri_plugin_os::Version;
 use window_vibrancy::{apply_acrylic, apply_blur, clear_acrylic, clear_blur};
 
@@ -163,6 +163,18 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
+}
+
+pub fn set_dock_visible(_app: &AppHandle, _visible: bool) -> Result<(), String> {
+    Ok(())
+}
+
+pub fn tray_icon_bytes() -> &'static [u8] {
+    include_bytes!("../../icons/32x32.png")
+}
+
+pub fn tray_icon_as_template() -> bool {
+    false
 }
 
 #[cfg(test)]

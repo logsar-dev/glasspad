@@ -360,17 +360,30 @@ fn spawn_sticky_window(
         .build()
         .map_err(|err| format!("Failed to create sticky window '{label}': {err}"))?;
 
-    let glass_strength = match store.get_workspace("settings") {
-        Ok(settings) => platform::glass_strength_from_settings(settings.as_ref()),
-        Err(_) => platform::GlassStrength::Off,
+    let (glass_strength, hide_screen_sharing) = match store.get_workspace("settings") {
+        Ok(settings) => (
+            platform::glass_strength_from_settings(settings.as_ref()),
+            platform::hide_from_screen_sharing_from_settings(settings.as_ref()),
+        ),
+        Err(_) => (platform::GlassStrength::Off, false),
     };
     if let Err(err) = platform::apply_glass(&win, glass_strength) {
         eprintln!("Glass Notes: failed to apply glass to sticky '{label}': {err}");
+    }
+    if hide_screen_sharing {
+        if let Err(err) = platform::set_content_protected(&win, true) {
+            eprintln!("Glass Notes: failed to hide sticky '{label}' from screen sharing: {err}");
+        }
     }
 
     if record.on_top {
         if let Err(err) = platform::set_floating(&win, true) {
             eprintln!("Glass Notes: failed to set floating on sticky '{label}': {err}");
+        }
+    }
+    if record.click_through {
+        if let Err(err) = platform::set_click_through(&win, true) {
+            eprintln!("Glass Notes: failed to apply click-through to sticky '{label}': {err}");
         }
     }
 
@@ -457,6 +470,7 @@ pub fn update_sticky(
 
     let prev_on_top = current.on_top;
     let prev_rolled_up = current.rolled_up;
+    let prev_click_through = current.click_through;
 
     if let Some(tint) = patch.tint {
         current.tint = normalize_sticky_tint(&tint);
@@ -496,6 +510,9 @@ pub fn update_sticky(
         }
         if saved.rolled_up != prev_rolled_up {
             apply_sticky_rollup_size(&win, &saved);
+        }
+        if saved.click_through != prev_click_through {
+            platform::set_click_through(&win, saved.click_through)?;
         }
     }
 
@@ -619,6 +636,80 @@ pub fn set_stickies_only(app: &AppHandle, store: &Store, enabled: bool) -> Resul
 
 pub fn show_main_window(app: &AppHandle, store: &Store) -> Result<(), String> {
     let _ = set_stickies_only(app, store, false)?;
+    Ok(())
+}
+
+/// Applies screen-sharing content protection (`set_content_protected`) to every
+/// currently open Glass Notes window (main + all stickies).
+pub fn apply_content_protection_all(app: &AppHandle, protected: bool) -> Result<(), String> {
+    let mut last_err: Option<String> = None;
+    for win in app.webview_windows().values() {
+        if let Err(err) = platform::set_content_protected(win, protected) {
+            last_err = Some(err);
+        }
+    }
+    if let Some(err) = last_err {
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// Creates a brand new quick note and pops it out as a sticky near the cursor.
+pub fn create_quick_sticky_note(app: &AppHandle, store: &Store) -> Result<StickyRecord, String> {
+    let note = store.create_note(None)?;
+    events::emit_note_changed(app, &note.id);
+    open_sticky(app, store, &note.id)
+}
+
+/// Toggles visibility of all open stickies AND unconditionally disables
+/// click-through on every open sticky so a user is never stuck.
+pub fn toggle_all_stickies_visibility(app: &AppHandle, store: &Store) -> Result<(), String> {
+    let sticky_windows: Vec<(String, WebviewWindow)> = app
+        .webview_windows()
+        .into_iter()
+        .filter_map(|(label, win)| {
+            note_id_from_sticky_label(&label).map(|note_id| (note_id.to_string(), win))
+        })
+        .collect();
+
+    if sticky_windows.is_empty() {
+        return Ok(());
+    }
+
+    let mut any_hidden = false;
+    let mut any_click_through = false;
+
+    for (note_id, win) in &sticky_windows {
+        if !win.is_visible().unwrap_or(true) {
+            any_hidden = true;
+        }
+        if let Ok(Some(mut record)) = store.get_sticky(note_id) {
+            if record.click_through {
+                any_click_through = true;
+                record.click_through = false;
+                let _ = store.upsert_sticky(&record);
+                let _ = platform::set_click_through(win, false);
+                events::emit_sticky_changed(app, note_id);
+            }
+        } else {
+            let _ = platform::set_click_through(win, false);
+        }
+    }
+
+    // If any sticky was hidden, show all. Otherwise, if any visible sticky was
+    // click-through, unlocking it keeps stickies visible for immediate editing;
+    // otherwise hide all stickies.
+    if any_hidden {
+        for (_, win) in &sticky_windows {
+            let _ = win.show();
+            let _ = win.unminimize();
+        }
+    } else if !any_click_through {
+        for (_, win) in &sticky_windows {
+            let _ = win.hide();
+        }
+    }
+
     Ok(())
 }
 

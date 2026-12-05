@@ -2,14 +2,16 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tauri::{AppHandle, State, WebviewWindow};
+use tauri_plugin_autostart::ManagerExt as AutostartExt;
 
 use crate::events;
 use crate::platform::{self, GlassStrength};
 use crate::store::{Note, NoteFilter, NoteListItem, StickyRecord, Store};
 use crate::windows::{
     self,
+    hotkeys::{self, HotkeyConfig, HotkeyStatus},
     stickies::{self, StickyPatch},
-    MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW,
+    tray, MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW,
 };
 
 async fn run_store<T, F>(store: State<'_, Arc<Store>>, task: F) -> Result<T, String>
@@ -50,6 +52,7 @@ pub async fn create_note(
 ) -> Result<Note, String> {
     let note = run_store(store, move |s| s.create_note(body)).await?;
     events::emit_note_changed(&app, &note.id);
+    tray::refresh_tray_menu(&app);
     Ok(note)
 }
 
@@ -62,6 +65,7 @@ pub async fn update_note(
 ) -> Result<Note, String> {
     let note = run_store(store, move |s| s.update_note(&id, body)).await?;
     events::emit_note_changed(&app, &note.id);
+    tray::refresh_tray_menu(&app);
     Ok(note)
 }
 
@@ -85,6 +89,7 @@ pub async fn duplicate_note(
 ) -> Result<Note, String> {
     let note = run_store(store, move |s| s.duplicate_note(&id)).await?;
     events::emit_note_changed(&app, &note.id);
+    tray::refresh_tray_menu(&app);
     Ok(note)
 }
 
@@ -102,6 +107,7 @@ pub async fn delete_note(
         stickies::close_sticky_window_if_open(&app_for_close, &id_for_close);
     });
     events::emit_note_deleted(&app, &id);
+    tray::refresh_tray_menu(&app);
     Ok(())
 }
 
@@ -113,6 +119,7 @@ pub async fn restore_note(
 ) -> Result<Note, String> {
     let note = run_store(store, move |s| s.restore_note(&id)).await?;
     events::emit_note_changed(&app, &note.id);
+    tray::refresh_tray_menu(&app);
     Ok(note)
 }
 
@@ -227,10 +234,53 @@ pub fn set_stickies_only(
     store: State<'_, Arc<Store>>,
     enabled: bool,
 ) -> Result<bool, String> {
-    stickies::set_stickies_only(&app, store.inner(), enabled)
+    let result = stickies::set_stickies_only(&app, store.inner(), enabled)?;
+    tray::refresh_tray_menu(&app);
+    Ok(result)
 }
 
 #[tauri::command]
 pub fn show_main_window(app: AppHandle, store: State<'_, Arc<Store>>) -> Result<(), String> {
-    stickies::show_main_window(&app, store.inner())
+    stickies::show_main_window(&app, store.inner())?;
+    tray::refresh_tray_menu(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_dock_icon_hidden(app: AppHandle, hidden: bool) -> Result<(), String> {
+    platform::set_dock_visible(&app, !hidden)
+}
+
+#[tauri::command]
+pub fn set_content_protection(app: AppHandle, enabled: bool) -> Result<(), String> {
+    stickies::apply_content_protection_all(&app, enabled)
+}
+
+#[tauri::command]
+pub fn update_global_hotkeys(app: AppHandle, config: HotkeyConfig) -> Result<HotkeyStatus, String> {
+    hotkeys::apply_hotkeys(&app, &config)
+}
+
+#[tauri::command]
+pub fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|err| format!("Failed to read launch-at-login state: {err}"))
+}
+
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager
+            .enable()
+            .map_err(|err| format!("Failed to enable launch at login: {err}"))?;
+    } else {
+        manager
+            .disable()
+            .map_err(|err| format!("Failed to disable launch at login: {err}"))?;
+    }
+    manager
+        .is_enabled()
+        .map_err(|err| format!("Failed to confirm launch-at-login state: {err}"))
 }

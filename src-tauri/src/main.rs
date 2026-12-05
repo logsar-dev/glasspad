@@ -65,6 +65,7 @@ fn main() {
         .manage(Arc::clone(&quit_coordinator))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(main_window) = app.get_webview_window("main") {
+                let _ = main_window.show();
                 let _ = main_window.unminimize();
                 let _ = main_window.set_focus();
             }
@@ -105,13 +106,21 @@ fn main() {
                 eprintln!("Glass Notes: failed to seed welcome note on launch: {err}");
             }
 
-            let initial_glass_strength = match store.get_workspace("settings") {
-                Ok(settings) => platform::glass_strength_from_settings(settings.as_ref()),
+            let startup_settings = match store.get_workspace("settings") {
+                Ok(settings) => settings,
                 Err(err) => {
                     eprintln!("Glass Notes: failed to read startup settings: {err}");
-                    platform::GlassStrength::Off
+                    None
                 }
             };
+            let initial_glass_strength =
+                platform::glass_strength_from_settings(startup_settings.as_ref());
+            let initial_hide_dock =
+                platform::hide_dock_icon_from_settings(startup_settings.as_ref());
+            let initial_hide_screen_sharing =
+                platform::hide_from_screen_sharing_from_settings(startup_settings.as_ref());
+            let initial_hotkeys =
+                windows::hotkeys::hotkeys_from_settings(startup_settings.as_ref());
 
             app.manage(Arc::new(store));
 
@@ -125,6 +134,20 @@ fn main() {
                 eprintln!("Glass Notes: failed to apply startup glass effect: {err}");
             }
 
+            if initial_hide_dock {
+                if let Err(err) = platform::set_dock_visible(app.handle(), false) {
+                    eprintln!("Glass Notes: failed to hide Dock icon on launch: {err}");
+                }
+            }
+
+            if initial_hide_screen_sharing {
+                if let Err(err) = platform::set_content_protected(&main_window, true) {
+                    eprintln!(
+                        "Glass Notes: failed to enable screen-sharing protection on launch: {err}"
+                    );
+                }
+            }
+
             if let Some(store) = app.try_state::<Arc<Store>>() {
                 if let Err(err) =
                     windows::restore_main_window_on_launch(&main_window, store.inner())
@@ -135,6 +158,20 @@ fn main() {
                     windows::stickies::restore_stickies_on_launch(app.handle(), store.inner())
                 {
                     eprintln!("Glass Notes: failed to restore sticky windows: {err}");
+                }
+                if let Err(err) = windows::tray::init_tray(app.handle(), store.inner()) {
+                    eprintln!("Glass Notes: failed to initialize tray icon: {err}");
+                }
+            }
+
+            match windows::hotkeys::apply_hotkeys(app.handle(), &initial_hotkeys) {
+                Ok(status) => {
+                    for err in status.errors {
+                        eprintln!("Glass Notes: {err}");
+                    }
+                }
+                Err(err) => {
+                    eprintln!("Glass Notes: failed to register global hotkeys on launch: {err}");
                 }
             }
 
@@ -164,6 +201,11 @@ fn main() {
             commands::get_stickies_only,
             commands::set_stickies_only,
             commands::show_main_window,
+            commands::set_dock_icon_hidden,
+            commands::set_content_protection,
+            commands::update_global_hotkeys,
+            commands::get_autostart,
+            commands::set_autostart,
         ])
         .build(tauri::generate_context!());
 

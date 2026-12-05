@@ -6,6 +6,8 @@ pub const NOTE_DELETED: &str = "note:deleted";
 pub const WORKSPACE_CHANGED: &str = "workspace:changed";
 pub const STICKY_CHANGED: &str = "sticky:changed";
 pub const APP_WILL_QUIT: &str = "app:will-quit";
+pub const APP_OPEN_NOTE: &str = "app:open-note";
+pub const APP_OPEN_SETTINGS: &str = "app:open-settings";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NoteEventPayload {
@@ -60,5 +62,17 @@ pub fn emit_sticky_changed(app: &AppHandle, note_id: &str) {
         },
     ) {
         eprintln!("Glass Notes: failed to emit {STICKY_CHANGED} for '{note_id}': {err}");
+    }
+}
+
+pub fn emit_open_note(app: &AppHandle, id: &str) {
+    if let Err(err) = app.emit(APP_OPEN_NOTE, NoteEventPayload { id: id.to_string() }) {
+        eprintln!("Glass Notes: failed to emit {APP_OPEN_NOTE} for '{id}': {err}");
+    }
+}
+
+pub fn emit_open_settings(app: &AppHandle) {
+    if let Err(err) = app.emit(APP_OPEN_SETTINGS, ()) {
+        eprintln!("Glass Notes: failed to emit {APP_OPEN_SETTINGS}: {err}");
     }
 }

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::{mpsc, LazyLock, Mutex};
 
-use tauri::{Builder, Manager, Runtime, WebviewWindow};
+use tauri::{ActivationPolicy, AppHandle, Builder, Manager, Runtime, WebviewWindow};
 use tauri_nspanel::cocoa::appkit::{NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
 use tauri_nspanel::cocoa::base::id;
 use tauri_nspanel::cocoa::foundation::NSInteger;
@@ -233,4 +233,22 @@ pub fn clear_window_state(label: &str) {
         Err(poisoned) => poisoned.into_inner(),
     };
     panels.remove(label);
+}
+
+pub fn set_dock_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let policy = if visible {
+        ActivationPolicy::Regular
+    } else {
+        ActivationPolicy::Accessory
+    };
+    app.set_activation_policy(policy)
+        .map_err(|err| format!("Failed to update macOS Dock icon visibility: {err}"))
+}
+
+pub fn tray_icon_bytes() -> &'static [u8] {
+    include_bytes!("../../icons/tray-template.png")
+}
+
+pub fn tray_icon_as_template() -> bool {
+    true
 }
