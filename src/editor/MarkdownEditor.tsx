@@ -1,0 +1,135 @@
+import { useEffect, useRef, type MutableRefObject } from "react";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { syntaxHighlighting } from "@codemirror/language";
+import { Annotation, EditorState } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+import { GFM } from "@lezer/markdown";
+import { AutosaveController } from "./autosave";
+import { taskCheckboxExtension } from "./checkboxes";
+import { editorTheme, markdownHighlightStyle } from "./theme";
+import styles from "./MarkdownEditor.module.css";
+
+const externalSyncAnnotation = Annotation.define<boolean>();
+
+export interface MarkdownEditorProps {
+  noteId: string;
+  body: string;
+  onDirtyChange: (noteId: string, dirty: boolean) => void;
+  onSave: (noteId: string, body: string) => Promise<void>;
+  flushRef: MutableRefObject<(() => Promise<void>) | null>;
+}
+
+export function MarkdownEditor({
+  noteId,
+  body,
+  onDirtyChange,
+  onSave,
+  flushRef,
+}: MarkdownEditorProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const autosaveRef = useRef<AutosaveController | null>(null);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  const onSaveRef = useRef(onSave);
+  const initialBodyRef = useRef(body);
+
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange;
+  }, [onDirtyChange]);
+
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
+
+  // Mount CodeMirror once per noteId (component is keyed by noteId in parent
+  // so undo history stays cleanly isolated per note).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const autosave = new AutosaveController(async (id, nextBody) => {
+      await onSaveRef.current(id, nextBody);
+    });
+    autosaveRef.current = autosave;
+
+    const state = EditorState.create({
+      doc: initialBodyRef.current,
+      extensions: [
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        syntaxHighlighting(markdownHighlightStyle),
+        EditorView.lineWrapping,
+        editorTheme,
+        taskCheckboxExtension,
+        placeholder("Start writing..."),
+        EditorView.domEventHandlers({
+          blur: () => {
+            void autosave.flush();
+          },
+        }),
+        EditorView.updateListener.of((update) => {
+          if (!update.docChanged) {
+            return;
+          }
+          const isExternal = update.transactions.some((tr) =>
+            tr.annotation(externalSyncAnnotation),
+          );
+          if (isExternal) {
+            return;
+          }
+          onDirtyChangeRef.current(noteId, true);
+          autosave.schedule(noteId, update.state.doc.toString());
+        }),
+      ],
+    });
+
+    const view = new EditorView({
+      state,
+      parent: container,
+    });
+    viewRef.current = view;
+    flushRef.current = () => autosave.flush();
+
+    return () => {
+      flushRef.current = null;
+      void autosave.flush();
+      autosaveRef.current = null;
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [noteId, flushRef]);
+
+  // Apply remote updates from Rust only when this editor has no unsaved edits.
+  useEffect(() => {
+    const view = viewRef.current;
+    const autosave = autosaveRef.current;
+    if (!view || !autosave) {
+      return;
+    }
+
+    if (autosave.hasPending(noteId)) {
+      return;
+    }
+
+    const currentDoc = view.state.doc.toString();
+    if (currentDoc === body) {
+      return;
+    }
+
+    view.dispatch({
+      changes: { from: 0, to: currentDoc.length, insert: body },
+      annotations: externalSyncAnnotation.of(true),
+    });
+  }, [body, noteId]);
+
+  return <div ref={containerRef} className={styles.editorContainer} />;
+}
