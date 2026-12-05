@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { detectIsMacOS } from "../components/platform";
 import { TitleBar } from "../components/TitleBar";
 import { Toast } from "../components/Toast";
 import { MarkdownEditor } from "../editor";
-import { subscribeStoreEvents, useNotesStore } from "../state";
+import {
+  EVENT_APP_WILL_QUIT,
+  storeApi,
+  subscribeStoreEvents,
+  useNotesStore,
+} from "../state";
 import { matchShortcut, primaryModifierLabel } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
 import { TabsBar, type TabDisplayItem } from "./TabsBar";
@@ -38,6 +44,7 @@ export function App() {
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
   const setSidebarWidth = useNotesStore((state) => state.setSidebarWidth);
   const setNoteDirty = useNotesStore((state) => state.setNoteDirty);
+  const setSaveStatus = useNotesStore((state) => state.setSaveStatus);
   const createNote = useNotesStore((state) => state.createNote);
   const saveNoteBody = useNotesStore((state) => state.saveNoteBody);
   const pinNote = useNotesStore((state) => state.pinNote);
@@ -62,12 +69,13 @@ export function App() {
     return unsubscribe;
   }, [hydrate]);
 
-  // Flush any pending autosave on window close and app quit.
+  // Flush any pending autosave on window close and app quit (Cmd+Q / menu Quit).
   useEffect(() => {
     let unlistenClose: (() => void) | null = null;
+    let unlistenWillQuit: (() => void) | null = null;
     let disposed = false;
 
-    const registerCloseGuard = async () => {
+    const registerLifecycleGuards = async () => {
       try {
         const win = getCurrentWindow();
         const unlisten = await win.onCloseRequested(async (event) => {
@@ -90,13 +98,30 @@ export function App() {
       } catch {
         // Running outside the Tauri webview (e.g. unit test / browser preview).
       }
+
+      try {
+        const unlistenQuit = await listen(EVENT_APP_WILL_QUIT, async () => {
+          try {
+            await flushEditor();
+          } finally {
+            await storeApi.readyToQuit();
+          }
+        });
+        if (disposed) {
+          unlistenQuit();
+        } else {
+          unlistenWillQuit = unlistenQuit;
+        }
+      } catch {
+        // Running outside the Tauri webview.
+      }
     };
 
     const handleBeforeUnload = () => {
       void flushEditor();
     };
 
-    void registerCloseGuard();
+    void registerLifecycleGuards();
     window.addEventListener("beforeunload", handleBeforeUnload);
 
     return () => {
@@ -104,6 +129,9 @@ export function App() {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       if (unlistenClose) {
         unlistenClose();
+      }
+      if (unlistenWillQuit) {
+        unlistenWillQuit();
       }
     };
   }, [flushEditor]);
@@ -374,6 +402,7 @@ export function App() {
               noteId={activeNote.id}
               body={activeNote.body}
               onDirtyChange={setNoteDirty}
+              onSaveStatusChange={setSaveStatus}
               onSave={handleSaveNoteBody}
               flushRef={flushEditorRef}
             />

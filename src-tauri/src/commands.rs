@@ -6,6 +6,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 use crate::events;
 use crate::platform::{self, GlassStrength};
 use crate::store::{Note, NoteFilter, NoteListItem, Store};
+use crate::windows::QuitCoordinator;
 
 async fn run_store<T, F>(store: State<'_, Arc<Store>>, task: F) -> Result<T, String>
 where
@@ -133,4 +134,15 @@ pub async fn set_workspace(
     run_store(store, move |s| s.set_workspace(&key_clone, &value)).await?;
     events::emit_workspace_changed(&app, &key);
     Ok(())
+}
+
+#[tauri::command]
+pub fn ready_to_quit(
+    app: AppHandle,
+    window: WebviewWindow,
+    coordinator: State<'_, Arc<QuitCoordinator>>,
+) {
+    if coordinator.mark_window_ready(window.label()) {
+        app.exit(0);
+    }
 }

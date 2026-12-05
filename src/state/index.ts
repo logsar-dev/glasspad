@@ -18,6 +18,7 @@ export {
   reorderTabs,
 } from "./tabsStore";
 export {
+  EVENT_APP_WILL_QUIT,
   EVENT_NOTE_CHANGED,
   EVENT_NOTE_DELETED,
   EVENT_WORKSPACE_CHANGED,

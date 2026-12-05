@@ -1,6 +1,6 @@
 export type NoteFilter = "all" | "pinned" | "tasks";
 
-export type SaveStatus = "idle" | "saving" | "saved";
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 export interface Note {
   id: string;
@@ -49,6 +49,7 @@ export interface WorkspaceEventPayload {
 export const EVENT_NOTE_CHANGED = "note:changed";
 export const EVENT_NOTE_DELETED = "note:deleted";
 export const EVENT_WORKSPACE_CHANGED = "workspace:changed";
+export const EVENT_APP_WILL_QUIT = "app:will-quit";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";

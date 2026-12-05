@@ -10,12 +10,16 @@ mod windows;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use platform::GlassStrength;
 use store::{backups::BACKUPS_DIR_NAME, Store, DB_FILENAME};
-use tauri::Manager;
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use windows::{QuitAction, QuitCoordinator};
+
+const QUIT_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
 fn handle_database_open_error(app: &tauri::App, app_data_dir: &Path, err: &str) {
     if let Some(main_window) = app.get_webview_window("main") {
@@ -56,7 +60,10 @@ fn handle_database_open_error(app: &tauri::App, app_data_dir: &Path, err: &str) 
 }
 
 fn main() {
-    let builder = tauri::Builder::default()
+    let quit_coordinator = Arc::new(QuitCoordinator::new());
+
+    let app = tauri::Builder::default()
+        .manage(Arc::clone(&quit_coordinator))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(main_window) = app.get_webview_window("main") {
                 let _ = main_window.unminimize();
@@ -126,10 +133,54 @@ fn main() {
             commands::search_notes,
             commands::get_workspace,
             commands::set_workspace,
-        ]);
+            commands::ready_to_quit,
+        ])
+        .build(tauri::generate_context!());
 
-    if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("Glass Notes failed to run: {err}");
-        std::process::exit(1);
-    }
+    let app = match app {
+        Ok(app) => app,
+        Err(err) => {
+            eprintln!("Glass Notes failed to initialize: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    app.run(move |app_handle, event| match event {
+        RunEvent::ExitRequested { code, api, .. } => {
+            // Non-zero exits (e.g. fatal database error dialog) exit immediately.
+            if matches!(code, Some(c) if c != 0) {
+                return;
+            }
+
+            let labels: Vec<String> = app_handle.webview_windows().into_keys().collect();
+            match quit_coordinator.begin_quit(labels) {
+                QuitAction::AllowExit => {}
+                QuitAction::AlreadyInProgress => {
+                    api.prevent_exit();
+                }
+                QuitAction::WaitForWindows => {
+                    api.prevent_exit();
+                    events::emit_app_will_quit(app_handle);
+
+                    // Bound quit latency at 1 s in case a webview fails to answer.
+                    let coordinator = Arc::clone(&quit_coordinator);
+                    let handle = app_handle.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(QUIT_FLUSH_TIMEOUT);
+                        if coordinator.force_allow_exit() {
+                            handle.exit(0);
+                        }
+                    });
+                }
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } if quit_coordinator.mark_window_ready(&label) => {
+            app_handle.exit(0);
+        }
+        _ => {}
+    });
 }

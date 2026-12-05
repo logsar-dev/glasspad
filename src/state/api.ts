@@ -53,3 +53,7 @@ export async function setWorkspace(key: string, value: unknown): Promise<void> {
 export async function setGlassStrength(strength: GlassStrength): Promise<void> {
   await invoke<void>("set_glass_strength", { strength });
 }
+
+export async function readyToQuit(): Promise<void> {
+  await invoke<void>("ready_to_quit");
+}
