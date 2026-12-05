@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { detectIsMacOS } from "../components/platform";
+import { SettingsPopover } from "../components/SettingsPopover";
 import { TitleBar } from "../components/TitleBar";
 import { Toast } from "../components/Toast";
 import { MarkdownEditor } from "../editor";
 import {
+  applySettingsToDocument,
   EVENT_APP_WILL_QUIT,
   storeApi,
   subscribeStoreEvents,
   useNotesStore,
+  useSettingsStore,
 } from "../state";
+import { FloatingPane } from "./FloatingPane";
 import { matchShortcut, primaryModifierLabel } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
 import { TabsBar, type TabDisplayItem } from "./TabsBar";
@@ -31,9 +35,9 @@ export function App() {
   const sidebarWidth = useNotesStore((state) => state.sidebarWidth);
   const saveStatus = useNotesStore((state) => state.saveStatus);
   const deletedToast = useNotesStore((state) => state.deletedToast);
-  const error = useNotesStore((state) => state.error);
+  const notesError = useNotesStore((state) => state.error);
 
-  const hydrate = useNotesStore((state) => state.hydrate);
+  const hydrateNotes = useNotesStore((state) => state.hydrate);
   const setFilter = useNotesStore((state) => state.setFilter);
   const setSearchQuery = useNotesStore((state) => state.setSearchQuery);
   const selectListNote = useNotesStore((state) => state.selectListNote);
@@ -53,8 +57,18 @@ export function App() {
   const undoDelete = useNotesStore((state) => state.undoDelete);
   const dismissToast = useNotesStore((state) => state.dismissToast);
 
+  const settings = useSettingsStore((state) => state.settings);
+  const settingsError = useSettingsStore((state) => state.error);
+  const hydrateSettings = useSettingsStore((state) => state.hydrate);
+  const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const resetSettings = useSettingsStore((state) => state.resetDefaults);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+
   const flushEditorRef = useRef<(() => Promise<void>) | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
 
   const flushEditor = useCallback(async () => {
@@ -65,19 +79,56 @@ export function App() {
 
   useEffect(() => {
     const unsubscribe = subscribeStoreEvents();
-    void hydrate();
+    void hydrateSettings();
+    void hydrateNotes();
     return unsubscribe;
-  }, [hydrate]);
+  }, [hydrateNotes, hydrateSettings]);
 
-  // Flush any pending autosave on window close and app quit (Cmd+Q / menu Quit).
+  // Keep "Follow system" theme synced when the OS switches dark/light appearance.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (event: MediaQueryListEvent) => {
+      const current = useSettingsStore.getState().settings;
+      if (current.theme === "system") {
+        applySettingsToDocument(current, event.matches);
+      }
+    };
+    media.addEventListener("change", handleChange);
+    return () => {
+      media.removeEventListener("change", handleChange);
+    };
+  }, []);
+
+  // Track maximized state and flush pending autosave on window close and app quit.
   useEffect(() => {
     let unlistenClose: (() => void) | null = null;
     let unlistenWillQuit: (() => void) | null = null;
+    let unlistenResized: (() => void) | null = null;
     let disposed = false;
 
     const registerLifecycleGuards = async () => {
       try {
         const win = getCurrentWindow();
+        const maximized = await win.isMaximized();
+        if (!disposed) {
+          setIsMaximized(maximized);
+        }
+
+        const unlistenResize = await win.onResized(async () => {
+          const nextMaximized = await win.isMaximized();
+          if (!disposed) {
+            setIsMaximized(nextMaximized);
+          }
+        });
+        if (disposed) {
+          unlistenResize();
+        } else {
+          unlistenResized = unlistenResize;
+        }
+
         const unlisten = await win.onCloseRequested(async (event) => {
           if (closingRef.current) {
             return;
@@ -132,6 +183,9 @@ export function App() {
       }
       if (unlistenWillQuit) {
         unlistenWillQuit();
+      }
+      if (unlistenResized) {
+        unlistenResized();
       }
     };
   }, [flushEditor]);
@@ -234,6 +288,10 @@ export function App() {
           toggleSidebar();
           break;
         }
+        case "open-settings": {
+          setSettingsOpen((open) => !open);
+          break;
+        }
         case "next-tab": {
           void (async () => {
             await flushEditor();
@@ -289,13 +347,131 @@ export function App() {
   const activeNote = activeTabId !== null ? noteBodies[activeTabId] : undefined;
   const hasAnyNotes =
     notes.length > 0 || openTabIds.length > 0 || searchQuery.trim().length > 0;
+  const error = notesError ?? settingsError;
+  const isFloatingLayout = settings.layout === "floating";
+
+  const workspaceContent = (
+    <>
+      {!sidebarCollapsed && (
+        <Sidebar
+          notes={notes}
+          filter={filter}
+          searchQuery={searchQuery}
+          activeTabId={activeTabId}
+          selectedListNoteId={selectedListNoteId}
+          width={sidebarWidth}
+          isMacOS={isMacOS}
+          searchInputRef={searchInputRef}
+          onFilterChange={(nextFilter) => {
+            void setFilter(nextFilter);
+          }}
+          onSearchChange={(nextQuery) => {
+            void setSearchQuery(nextQuery);
+          }}
+          onCreateNote={() => {
+            void handleCreateNote();
+          }}
+          onOpenNote={(id) => {
+            void handleOpenNote(id);
+          }}
+          onSelectListNote={selectListNote}
+          onPinNote={(id, pinned) => {
+            void pinNote(id, pinned);
+          }}
+          onDuplicateNote={(id) => {
+            void handleDuplicateNote(id);
+          }}
+          onDeleteNote={(id) => {
+            void handleDeleteNote(id);
+          }}
+          onResizeWidth={setSidebarWidth}
+        />
+      )}
+
+      <main className={styles.editorArea}>
+        <TabsBar
+          tabs={tabItems}
+          activeTabId={activeTabId}
+          onSelectTab={(id) => {
+            void handleOpenNote(id);
+          }}
+          onCloseTab={(id) => {
+            void handleCloseTab(id);
+          }}
+          onReorderTabs={reorderTabs}
+        />
+
+        {activeTabId === null ? (
+          <div className={styles.emptyState}>
+            {!hasAnyNotes && filter === "all" ? (
+              <>
+                <h2 className={styles.emptyHeading}>No notes yet</h2>
+                <p className={styles.emptyCopy}>Press {modLabel}+N to start</p>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    void handleCreateNote();
+                  }}
+                >
+                  New note
+                </button>
+              </>
+            ) : (
+              <>
+                <h2 className={styles.emptyHeading}>No tabs open</h2>
+                <p className={styles.emptyCopy}>
+                  Select a note from the sidebar or press {modLabel}+N for a new
+                  note.
+                </p>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    void handleCreateNote();
+                  }}
+                >
+                  New note
+                </button>
+              </>
+            )}
+          </div>
+        ) : activeNote === undefined ? (
+          <div className={styles.emptyState}>
+            <p className={styles.emptyCopy}>Loading note...</p>
+          </div>
+        ) : (
+          <MarkdownEditor
+            key={activeNote.id}
+            noteId={activeNote.id}
+            body={activeNote.body}
+            onDirtyChange={setNoteDirty}
+            onSaveStatusChange={setSaveStatus}
+            onSave={handleSaveNoteBody}
+            flushRef={flushEditorRef}
+          />
+        )}
+      </main>
+    </>
+  );
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={`${styles.shell} ${
+        isMaximized ? styles.shellMaximized : ""
+      } ${isFloatingLayout ? styles.shellFloating : ""}`}
+    >
       <TitleBar
         saveStatus={activeTabId !== null ? saveStatus : "idle"}
         sidebarCollapsed={sidebarCollapsed}
+        isMaximized={isMaximized}
+        settingsOpen={settingsOpen}
+        settingsButtonRef={settingsButtonRef}
         onToggleSidebar={toggleSidebar}
+        onToggleSettings={() => {
+          setSettingsOpen((open) => !open);
+        }}
+        onMaximizeChange={setIsMaximized}
         onBeforeClose={flushEditor}
       />
 
@@ -305,110 +481,34 @@ export function App() {
         </div>
       )}
 
-      <div className={styles.workspace}>
-        {!sidebarCollapsed && (
-          <Sidebar
-            notes={notes}
-            filter={filter}
-            searchQuery={searchQuery}
-            activeTabId={activeTabId}
-            selectedListNoteId={selectedListNoteId}
-            width={sidebarWidth}
-            isMacOS={isMacOS}
-            searchInputRef={searchInputRef}
-            onFilterChange={(nextFilter) => {
-              void setFilter(nextFilter);
-            }}
-            onSearchChange={(nextQuery) => {
-              void setSearchQuery(nextQuery);
-            }}
-            onCreateNote={() => {
-              void handleCreateNote();
-            }}
-            onOpenNote={(id) => {
-              void handleOpenNote(id);
-            }}
-            onSelectListNote={selectListNote}
-            onPinNote={(id, pinned) => {
-              void pinNote(id, pinned);
-            }}
-            onDuplicateNote={(id) => {
-              void handleDuplicateNote(id);
-            }}
-            onDeleteNote={(id) => {
-              void handleDeleteNote(id);
-            }}
-            onResizeWidth={setSidebarWidth}
-          />
-        )}
+      {isFloatingLayout ? (
+        <FloatingPane
+          paneRect={settings.paneRect}
+          onPaneRectChange={(paneRect) => {
+            void updateSettings({ paneRect });
+          }}
+        >
+          {workspaceContent}
+        </FloatingPane>
+      ) : (
+        <div className={styles.workspace}>{workspaceContent}</div>
+      )}
 
-        <main className={styles.editorArea}>
-          <TabsBar
-            tabs={tabItems}
-            activeTabId={activeTabId}
-            onSelectTab={(id) => {
-              void handleOpenNote(id);
-            }}
-            onCloseTab={(id) => {
-              void handleCloseTab(id);
-            }}
-            onReorderTabs={reorderTabs}
-          />
-
-          {activeTabId === null ? (
-            <div className={styles.emptyState}>
-              {!hasAnyNotes && filter === "all" ? (
-                <>
-                  <h2 className={styles.emptyHeading}>No notes yet</h2>
-                  <p className={styles.emptyCopy}>
-                    Press {modLabel}+N to start
-                  </p>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => {
-                      void handleCreateNote();
-                    }}
-                  >
-                    New note
-                  </button>
-                </>
-              ) : (
-                <>
-                  <h2 className={styles.emptyHeading}>No tabs open</h2>
-                  <p className={styles.emptyCopy}>
-                    Select a note from the sidebar or press {modLabel}+N for a
-                    new note.
-                  </p>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => {
-                      void handleCreateNote();
-                    }}
-                  >
-                    New note
-                  </button>
-                </>
-              )}
-            </div>
-          ) : activeNote === undefined ? (
-            <div className={styles.emptyState}>
-              <p className={styles.emptyCopy}>Loading note...</p>
-            </div>
-          ) : (
-            <MarkdownEditor
-              key={activeNote.id}
-              noteId={activeNote.id}
-              body={activeNote.body}
-              onDirtyChange={setNoteDirty}
-              onSaveStatusChange={setSaveStatus}
-              onSave={handleSaveNoteBody}
-              flushRef={flushEditorRef}
-            />
-          )}
-        </main>
-      </div>
+      {settingsOpen && (
+        <SettingsPopover
+          settings={settings}
+          anchorRef={settingsButtonRef}
+          onUpdate={(patch) => {
+            void updateSettings(patch);
+          }}
+          onResetDefaults={() => {
+            void resetSettings();
+          }}
+          onClose={() => {
+            setSettingsOpen(false);
+          }}
+        />
+      )}
 
       {deletedToast !== null && (
         <Toast

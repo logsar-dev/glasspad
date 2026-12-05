@@ -39,6 +39,9 @@ describe("shortcut mapping per OS", () => {
     expect(matchShortcut(keyEvent("\\", { metaKey: true }), true)).toBe(
       "toggle-sidebar",
     );
+    expect(matchShortcut(keyEvent(",", { metaKey: true }), true)).toBe(
+      "open-settings",
+    );
 
     // Ctrl+N on macOS should not trigger new-note.
     expect(matchShortcut(keyEvent("n", { ctrlKey: true }), true)).toBeNull();
@@ -61,6 +64,9 @@ describe("shortcut mapping per OS", () => {
     ).toBe("toggle-pin");
     expect(matchShortcut(keyEvent("\\", { ctrlKey: true }), false)).toBe(
       "toggle-sidebar",
+    );
+    expect(matchShortcut(keyEvent(",", { ctrlKey: true }), false)).toBe(
+      "open-settings",
     );
 
     expect(matchShortcut(keyEvent("n", { metaKey: true }), false)).toBeNull();

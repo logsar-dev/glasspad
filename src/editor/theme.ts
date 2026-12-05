@@ -2,62 +2,62 @@ import { HighlightStyle } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
-export const editorTheme = EditorView.theme(
-  {
-    "&": {
-      height: "100%",
-      backgroundColor: "transparent",
-      color: "var(--text-primary)",
-      fontSize: "15px",
-      fontFamily: "var(--font-sans)",
-    },
-    "&.cm-focused": {
-      outline: "none",
-    },
-    ".cm-scroller": {
-      overflow: "auto",
-      lineHeight: "1.6",
-      fontFamily: "var(--font-sans)",
-    },
-    ".cm-content": {
-      caretColor: "var(--accent)",
-      padding: "20px 28px 48px",
-      maxWidth: "820px",
-    },
-    ".cm-line": {
-      padding: "0",
-    },
-    ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--accent)",
-      borderLeftWidth: "2px",
-    },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
-      {
-        backgroundColor: "rgba(124, 180, 255, 0.24)",
-      },
-    ".cm-activeLine": {
-      backgroundColor: "rgba(255, 255, 255, 0.03)",
-      borderRadius: "4px",
-    },
-    ".cm-placeholder": {
-      color: "var(--text-secondary)",
-    },
-    ".cm-task-checkbox": {
-      appearance: "auto",
-      accentColor: "var(--accent)",
-      width: "14px",
-      height: "14px",
-      margin: "0 4px 0 0",
-      verticalAlign: "middle",
-      cursor: "pointer",
-    },
-    ".cm-task-done": {
-      textDecoration: "line-through",
-      color: "var(--text-secondary)",
-    },
+export const editorTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    backgroundColor: "transparent",
+    color: "var(--text-primary)",
+    fontSize: "var(--editor-font-size, 15px)",
+    fontFamily: "var(--font-sans)",
+    textShadow: "var(--text-shadow)",
   },
-  { dark: true },
-);
+  "&.cm-focused": {
+    outline: "none",
+  },
+  ".cm-scroller": {
+    overflow: "auto",
+    lineHeight: "1.6",
+    fontFamily: "var(--font-sans)",
+  },
+  ".cm-content": {
+    caretColor: "var(--accent)",
+    padding: "20px 28px 48px",
+    maxWidth: "var(--editor-max-width, 760px)",
+    width: "100%",
+    margin: "0 auto",
+  },
+  ".cm-line": {
+    padding: "0",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--accent)",
+    borderLeftWidth: "2px",
+  },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection":
+    {
+      backgroundColor: "var(--selection-bg)",
+    },
+  ".cm-activeLine": {
+    backgroundColor: "var(--active-line-bg)",
+    borderRadius: "4px",
+  },
+  ".cm-placeholder": {
+    color: "var(--text-secondary)",
+  },
+  ".cm-task-checkbox": {
+    appearance: "auto",
+    accentColor: "var(--accent)",
+    width: "14px",
+    height: "14px",
+    margin: "0 4px 0 0",
+    verticalAlign: "middle",
+    cursor: "pointer",
+  },
+  ".cm-task-done": {
+    textDecoration: "line-through",
+    color: "var(--text-secondary)",
+  },
+});
 
 export const markdownHighlightStyle = HighlightStyle.define([
   {
@@ -105,7 +105,7 @@ export const markdownHighlightStyle = HighlightStyle.define([
     fontFamily:
       'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace',
     fontSize: "0.9em",
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: "var(--code-bg)",
     borderRadius: "4px",
     padding: "1px 4px",
   },
@@ -121,6 +121,6 @@ export const markdownHighlightStyle = HighlightStyle.define([
   },
   {
     tag: [tags.processingInstruction, tags.meta],
-    color: "rgba(196, 204, 220, 0.52)",
+    color: "var(--markdown-punct)",
   },
 ]);

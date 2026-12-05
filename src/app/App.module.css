@@ -5,6 +5,22 @@
   flex-direction: column;
   background-color: var(--surface-tint);
   border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-window);
+  overflow: hidden;
+  --editor-max-width: 760px;
+}
+
+.shellMaximized {
+  border-radius: 0;
+  border: none;
+}
+
+.shellFloating {
+  background-color: transparent;
+}
+
+.shellFloating > header {
+  background-color: var(--surface-tint);
 }
 
 .errorBanner {
