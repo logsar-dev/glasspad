@@ -56,9 +56,11 @@ export {
   EVENT_NOTE_CHANGED,
   EVENT_NOTE_DELETED,
   EVENT_WORKSPACE_CHANGED,
+  WORKSPACE_KEY_MAIN_WINDOW,
   WORKSPACE_KEY_SIDEBAR,
   WORKSPACE_KEY_TABS,
   type DeletedToastState,
+  type MainWindowState,
   type Note,
   type NoteEventPayload,
   type NoteFilter,
@@ -66,6 +68,7 @@ export {
   type SaveStatus,
   type SidebarWorkspaceState,
   type TabsWorkspaceState,
+  type WindowRect,
   type WorkspaceEventPayload,
 } from "./types";
 export { applyWorkspaceEntry, useWorkspaceStore } from "./workspaceStore";

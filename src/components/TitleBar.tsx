@@ -8,9 +8,11 @@ export interface TitleBarProps {
   saveStatus: SaveStatus;
   sidebarCollapsed: boolean;
   isMaximized: boolean;
+  isFloating: boolean;
   settingsOpen: boolean;
   settingsButtonRef: RefObject<HTMLButtonElement | null>;
   onToggleSidebar: () => void;
+  onToggleFloat: () => void;
   onToggleSettings: () => void;
   onMaximizeChange: (maximized: boolean) => void;
   onBeforeClose?: () => Promise<void>;
@@ -20,9 +22,11 @@ export function TitleBar({
   saveStatus,
   sidebarCollapsed,
   isMaximized,
+  isFloating,
   settingsOpen,
   settingsButtonRef,
   onToggleSidebar,
+  onToggleFloat,
   onToggleSettings,
   onMaximizeChange,
   onBeforeClose,
@@ -104,13 +108,50 @@ export function TitleBar({
     </button>
   );
 
+  const floatButton = (
+    <button
+      type="button"
+      className={`${styles.iconButton} ${
+        isFloating ? styles.iconButtonActive : ""
+      }`}
+      aria-label={isFloating ? "Exit Float on Top" : "Float on Top"}
+      aria-pressed={isFloating}
+      title={`${isFloating ? "Exit Float on Top" : "Float on Top"} (${mod}+Shift+F)`}
+      onClick={onToggleFloat}
+    >
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+        <rect
+          x="2"
+          y="5.5"
+          width="8.5"
+          height="8.5"
+          rx="1.6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          opacity="0.55"
+        />
+        <rect
+          x="5.5"
+          y="2"
+          width="8.5"
+          height="8.5"
+          rx="1.6"
+          fill={isFloating ? "currentColor" : "none"}
+          fillOpacity={isFloating ? "0.22" : undefined}
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+      </svg>
+    </button>
+  );
+
   const settingsButton = (
     <button
       ref={settingsButtonRef}
       type="button"
-      className={`${styles.iconButton} ${
-        settingsOpen ? styles.iconButtonActive : ""
-      }`}
+      className={`${styles.iconButton} ${settingsOpen ? styles.iconButtonActive : ""
+        }`}
       aria-label="Settings"
       aria-haspopup="dialog"
       aria-expanded={settingsOpen}
@@ -172,7 +213,7 @@ export function TitleBar({
                 }}
               />
             </div>
-            {sidebarToggleButton}
+            {!isFloating && sidebarToggleButton}
           </div>
 
           <span className={styles.title} data-tauri-drag-region>
@@ -185,13 +226,14 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {floatButton}
             {settingsButton}
           </div>
         </>
       ) : (
         <>
           <div className={styles.leftGroup}>
-            {sidebarToggleButton}
+            {!isFloating && sidebarToggleButton}
             <span className={styles.title} data-tauri-drag-region>
               Glass Notes
             </span>
@@ -203,6 +245,7 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {floatButton}
             {settingsButton}
             <div className={styles.winControls}>
               <button

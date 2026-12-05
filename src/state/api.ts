@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
-import type { Note, NoteFilter, NoteListItem } from "./types";
+import type { MainWindowState, Note, NoteFilter, NoteListItem } from "./types";
 
 export async function listNotes(
   filter: NoteFilter = "all",
@@ -56,4 +56,14 @@ export async function setGlassStrength(strength: GlassStrength): Promise<void> {
 
 export async function readyToQuit(): Promise<void> {
   await invoke<void>("ready_to_quit");
+}
+
+export async function getMainWindowState(): Promise<MainWindowState> {
+  return invoke<MainWindowState>("get_main_window_state");
+}
+
+export async function setFloatMode(
+  floating: boolean,
+): Promise<MainWindowState> {
+  return invoke<MainWindowState>("set_float_mode", { floating });
 }

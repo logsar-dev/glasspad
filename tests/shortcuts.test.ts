@@ -36,6 +36,9 @@ describe("shortcut mapping per OS", () => {
     expect(
       matchShortcut(keyEvent("P", { metaKey: true, shiftKey: true }), true),
     ).toBe("toggle-pin");
+    expect(
+      matchShortcut(keyEvent("F", { metaKey: true, shiftKey: true }), true),
+    ).toBe("toggle-float");
     expect(matchShortcut(keyEvent("\\", { metaKey: true }), true)).toBe(
       "toggle-sidebar",
     );
@@ -62,6 +65,9 @@ describe("shortcut mapping per OS", () => {
     expect(
       matchShortcut(keyEvent("p", { ctrlKey: true, shiftKey: true }), false),
     ).toBe("toggle-pin");
+    expect(
+      matchShortcut(keyEvent("f", { ctrlKey: true, shiftKey: true }), false),
+    ).toBe("toggle-float");
     expect(matchShortcut(keyEvent("\\", { ctrlKey: true }), false)).toBe(
       "toggle-sidebar",
     );

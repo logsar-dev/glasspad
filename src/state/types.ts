@@ -33,6 +33,19 @@ export interface SidebarWorkspaceState {
   width: number;
 }
 
+export interface WindowRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface MainWindowState {
+  floating: boolean;
+  normalRect: WindowRect | null;
+  floatRect: WindowRect | null;
+}
+
 export interface DeletedToastState {
   noteId: string;
   title: string;
@@ -53,3 +66,4 @@ export const EVENT_APP_WILL_QUIT = "app:will-quit";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";
+export const WORKSPACE_KEY_MAIN_WINDOW = "mainWindow";

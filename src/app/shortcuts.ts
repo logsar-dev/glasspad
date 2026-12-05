@@ -4,6 +4,7 @@ export type ShortcutAction =
   | "focus-search"
   | "toggle-pin"
   | "toggle-sidebar"
+  | "toggle-float"
   | "open-settings"
   | "next-tab"
   | "prev-tab"
@@ -53,6 +54,9 @@ export function matchShortcut(
     }
     if (event.shiftKey && key === "p") {
       return "toggle-pin";
+    }
+    if (event.shiftKey && key === "f") {
+      return "toggle-float";
     }
   }
 

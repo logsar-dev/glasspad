@@ -9,10 +9,13 @@ import { MarkdownEditor } from "../editor";
 import {
   applySettingsToDocument,
   EVENT_APP_WILL_QUIT,
+  EVENT_WORKSPACE_CHANGED,
   storeApi,
   subscribeStoreEvents,
   useNotesStore,
   useSettingsStore,
+  WORKSPACE_KEY_MAIN_WINDOW,
+  type WorkspaceEventPayload,
 } from "../state";
 import { FloatingPane } from "./FloatingPane";
 import { matchShortcut, primaryModifierLabel } from "./shortcuts";
@@ -65,6 +68,8 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
+  const [isFloating, setIsFloating] = useState(false);
+  const [floatError, setFloatError] = useState<string | null>(null);
 
   const flushEditorRef = useRef<(() => Promise<void>) | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,7 +86,45 @@ export function App() {
     const unsubscribe = subscribeStoreEvents();
     void hydrateSettings();
     void hydrateNotes();
-    return unsubscribe;
+    void storeApi
+      .getMainWindowState()
+      .then((state) => {
+        setIsFloating(state.floating);
+      })
+      .catch(() => {
+        // Ignore outside Tauri runtime.
+      });
+
+    let disposed = false;
+    let unlistenMainWin: (() => void) | null = null;
+    void listen<WorkspaceEventPayload>(EVENT_WORKSPACE_CHANGED, (event) => {
+      if (event.payload.key === WORKSPACE_KEY_MAIN_WINDOW) {
+        void storeApi
+          .getMainWindowState()
+          .then((state) => {
+            if (!disposed) {
+              setIsFloating(state.floating);
+            }
+          })
+          .catch(() => {});
+      }
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenMainWin = unlisten;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      if (unlistenMainWin) {
+        unlistenMainWin();
+      }
+      unsubscribe();
+    };
   }, [hydrateNotes, hydrateSettings]);
 
   // Keep "Follow system" theme synced when the OS switches dark/light appearance.
@@ -235,6 +278,17 @@ export function App() {
     [saveNoteBody],
   );
 
+  const handleToggleFloat = useCallback(async () => {
+    setFloatError(null);
+    await flushEditor();
+    try {
+      const next = await storeApi.setFloatMode(!isFloating);
+      setIsFloating(next.floating);
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [flushEditor, isFloating]);
+
   // Global keyboard shortcuts (Cmd on macOS, Ctrl on Windows).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -285,7 +339,13 @@ export function App() {
           break;
         }
         case "toggle-sidebar": {
-          toggleSidebar();
+          if (!isFloating) {
+            toggleSidebar();
+          }
+          break;
+        }
+        case "toggle-float": {
+          void handleToggleFloat();
           break;
         }
         case "open-settings": {
@@ -322,9 +382,11 @@ export function App() {
     };
   }, [
     isMacOS,
+    isFloating,
     handleCreateNote,
     handleCloseTab,
     handleDeleteNote,
+    handleToggleFloat,
     toggleSidebar,
     pinNote,
     flushEditor,
@@ -347,12 +409,12 @@ export function App() {
   const activeNote = activeTabId !== null ? noteBodies[activeTabId] : undefined;
   const hasAnyNotes =
     notes.length > 0 || openTabIds.length > 0 || searchQuery.trim().length > 0;
-  const error = notesError ?? settingsError;
-  const isFloatingLayout = settings.layout === "floating";
+  const error = notesError ?? settingsError ?? floatError;
+  const isFloatingLayout = !isFloating && settings.layout === "floating";
 
   const workspaceContent = (
     <>
-      {!sidebarCollapsed && (
+      {!isFloating && !sidebarCollapsed && (
         <Sidebar
           notes={notes}
           filter={filter}
@@ -459,15 +521,21 @@ export function App() {
     <div
       className={`${styles.shell} ${
         isMaximized ? styles.shellMaximized : ""
-      } ${isFloatingLayout ? styles.shellFloating : ""}`}
+      } ${isFloatingLayout ? styles.shellFloating : ""} ${
+        isFloating ? styles.shellCompactFloat : ""
+      }`}
     >
       <TitleBar
         saveStatus={activeTabId !== null ? saveStatus : "idle"}
         sidebarCollapsed={sidebarCollapsed}
         isMaximized={isMaximized}
+        isFloating={isFloating}
         settingsOpen={settingsOpen}
         settingsButtonRef={settingsButtonRef}
         onToggleSidebar={toggleSidebar}
+        onToggleFloat={() => {
+          void handleToggleFloat();
+        }}
         onToggleSettings={() => {
           setSettingsOpen((open) => !open);
         }}
