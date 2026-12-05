@@ -14,8 +14,7 @@ copied below.
 
 ## Current phase
 
-**Phase 2.1 — Core editor follow-ups.** Brief: `docs/phases/phase-2.md`, step 11.
-After 2.1, continue with Phase 3 (no Windows 11 check needed first; see Mac-first below).
+**Phase 3 — Glass and settings.** Brief: `docs/phases/phase-3.md`.
 
 ## Mac-first (owner decision, 2026-12-05)
 
@@ -149,7 +148,7 @@ docs/phases/         one brief per phase
 | 0 | Setup and CI | Done — CI green; Windows 11 check moved to windows-pass.md |
 | 1 | Store and sync | Done |
 | 2 | Core editor | Done (including 2.1 follow-ups) |
-| 3 | Glass and settings | Not started |
+| 3 | Glass and settings | In progress |
 | 4 | Float on Top | Not started |
 | 5 | Sticky windows | Not started |
 | 6 | System features | Not started |

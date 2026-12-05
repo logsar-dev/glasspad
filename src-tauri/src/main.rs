@@ -12,7 +12,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use platform::GlassStrength;
 use store::{backups::BACKUPS_DIR_NAME, Store, DB_FILENAME};
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -106,6 +105,14 @@ fn main() {
                 eprintln!("Glass Notes: failed to seed welcome note on launch: {err}");
             }
 
+            let initial_glass_strength = match store.get_workspace("settings") {
+                Ok(settings) => platform::glass_strength_from_settings(settings.as_ref()),
+                Err(err) => {
+                    eprintln!("Glass Notes: failed to read startup settings: {err}");
+                    platform::GlassStrength::Off
+                }
+            };
+
             app.manage(Arc::new(store));
 
             let main_window = app
@@ -114,7 +121,7 @@ fn main() {
 
             // Native glass is cosmetic; keep opening the window with the CSS
             // tint fallback if the OS or driver rejects the effect.
-            if let Err(err) = platform::apply_glass(&main_window, GlassStrength::Medium) {
+            if let Err(err) = platform::apply_glass(&main_window, initial_glass_strength) {
                 eprintln!("Glass Notes: failed to apply startup glass effect: {err}");
             }
 
@@ -176,10 +183,22 @@ fn main() {
         }
         RunEvent::WindowEvent {
             label,
+            event: WindowEvent::Moved(_),
+            ..
+        } => {
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                platform::handle_window_moved(&window);
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
             event: WindowEvent::Destroyed,
             ..
-        } if quit_coordinator.mark_window_ready(&label) => {
-            app_handle.exit(0);
+        } => {
+            platform::clear_window_state(&label);
+            if quit_coordinator.mark_window_ready(&label) {
+                app_handle.exit(0);
+            }
         }
         _ => {}
     });

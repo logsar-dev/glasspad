@@ -3,6 +3,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::WebviewWindow;
 
 #[cfg(target_os = "macos")]
@@ -11,9 +12,10 @@ mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GlassStrength {
+    #[default]
     Off,
     Light,
     Medium,
@@ -37,7 +39,7 @@ impl FromStr for GlassStrength {
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.trim().to_ascii_lowercase().as_str() {
-            "off" => Ok(Self::Off),
+            "off" | "clear" => Ok(Self::Off),
             "light" => Ok(Self::Light),
             "medium" => Ok(Self::Medium),
             "heavy" => Ok(Self::Heavy),
@@ -46,6 +48,16 @@ impl FromStr for GlassStrength {
             )),
         }
     }
+}
+
+/// Extracts `glassStrength` from the persisted `workspace.settings` JSON object,
+/// falling back to `GlassStrength::Off` (labeled "Clear" in the UI).
+pub fn glass_strength_from_settings(settings: Option<&Value>) -> GlassStrength {
+    settings
+        .and_then(|value| value.get("glassStrength"))
+        .and_then(Value::as_str)
+        .and_then(|raw| raw.parse::<GlassStrength>().ok())
+        .unwrap_or_default()
 }
 
 pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
@@ -63,6 +75,43 @@ pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<()
     {
         let _ = (window, strength);
         Err("Native glass is only supported on macOS and Windows".to_string())
+    }
+}
+
+/// Notifies the platform layer that a window moved (used by Windows Acrylic
+/// drag workaround; no-op on macOS).
+pub fn handle_window_moved(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::handle_window_moved(window);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::handle_window_moved(window);
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = window;
+    }
+}
+
+/// Cleans up any per-window platform state when a window is destroyed.
+pub fn clear_window_state(label: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::clear_window_state(label);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::clear_window_state(label);
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = label;
     }
 }
 
@@ -87,10 +136,12 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn parses_glass_strength_case_insensitively() {
         assert_eq!("off".parse::<GlassStrength>(), Ok(GlassStrength::Off));
+        assert_eq!("Clear".parse::<GlassStrength>(), Ok(GlassStrength::Off));
         assert_eq!("Light".parse::<GlassStrength>(), Ok(GlassStrength::Light));
         assert_eq!(
             "  MEDIUM ".parse::<GlassStrength>(),
@@ -106,7 +157,9 @@ mod tests {
     }
 
     #[test]
-    fn round_trips_display_and_parse() {
+    fn round_trips_display_parse_and_serde_json() {
+        assert_eq!(GlassStrength::default(), GlassStrength::Off);
+
         for strength in [
             GlassStrength::Off,
             GlassStrength::Light,
@@ -114,6 +167,30 @@ mod tests {
             GlassStrength::Heavy,
         ] {
             assert_eq!(strength.to_string().parse::<GlassStrength>(), Ok(strength));
+            let encoded = serde_json::to_string(&strength).unwrap();
+            let decoded: GlassStrength = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, strength);
         }
+    }
+
+    #[test]
+    fn reads_glass_strength_from_workspace_settings_with_off_default() {
+        assert_eq!(glass_strength_from_settings(None), GlassStrength::Off);
+        assert_eq!(
+            glass_strength_from_settings(Some(&json!({}))),
+            GlassStrength::Off
+        );
+        assert_eq!(
+            glass_strength_from_settings(Some(&json!({ "glassStrength": "off" }))),
+            GlassStrength::Off
+        );
+        assert_eq!(
+            glass_strength_from_settings(Some(&json!({ "glassStrength": "heavy" }))),
+            GlassStrength::Heavy
+        );
+        assert_eq!(
+            glass_strength_from_settings(Some(&json!({ "glassStrength": "invalid" }))),
+            GlassStrength::Off
+        );
     }
 }

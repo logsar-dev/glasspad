@@ -57,3 +57,7 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
         .map(|_| ())
         .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
 }
+
+pub fn handle_window_moved(_window: &WebviewWindow) {}
+
+pub fn clear_window_state(_label: &str) {}

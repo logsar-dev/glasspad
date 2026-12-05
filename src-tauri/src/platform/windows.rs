@@ -1,5 +1,8 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 use tauri::WebviewWindow;
 use tauri_plugin_os::Version;
@@ -8,8 +11,92 @@ use window_vibrancy::{apply_acrylic, apply_blur, clear_acrylic, clear_blur};
 use super::GlassStrength;
 
 const WINDOWS_11_MIN_BUILD: u64 = 22000;
+const DRAG_RESTORE_DELAY: Duration = Duration::from_millis(150);
+
+#[derive(Debug, Clone, Copy, Default)]
+struct WindowGlassState {
+    strength: GlassStrength,
+    suspended_for_drag: bool,
+    move_generation: u64,
+}
+
+static WINDOW_STATES: LazyLock<Mutex<HashMap<String, WindowGlassState>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
+    {
+        let mut states = match WINDOW_STATES.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let entry = states.entry(window.label().to_string()).or_default();
+        entry.strength = strength;
+        entry.suspended_for_drag = false;
+        entry.move_generation = entry.move_generation.wrapping_add(1);
+    }
+
+    apply_effect_only(window, strength)
+}
+
+/// Suspends Windows Acrylic/blur to tint-only while the window is being moved,
+/// then restores the configured strength 150 ms after the last move event.
+pub fn handle_window_moved(window: &WebviewWindow) {
+    let label = window.label().to_string();
+    let (should_clear, generation) = {
+        let mut states = match WINDOW_STATES.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(entry) = states.get_mut(&label) else {
+            return;
+        };
+        if entry.strength == GlassStrength::Off {
+            return;
+        }
+        entry.move_generation = entry.move_generation.wrapping_add(1);
+        let generation = entry.move_generation;
+        let should_clear = !entry.suspended_for_drag;
+        entry.suspended_for_drag = true;
+        (should_clear, generation)
+    };
+
+    if should_clear {
+        let _ = apply_effect_only(window, GlassStrength::Off);
+    }
+
+    let win = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(DRAG_RESTORE_DELAY);
+        let strength_to_restore = {
+            let mut states = match WINDOW_STATES.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let Some(entry) = states.get_mut(&label) else {
+                return;
+            };
+            if entry.move_generation != generation || !entry.suspended_for_drag {
+                return;
+            }
+            entry.suspended_for_drag = false;
+            entry.strength
+        };
+
+        if strength_to_restore != GlassStrength::Off {
+            let _ = apply_effect_only(&win, strength_to_restore);
+        }
+    });
+}
+
+pub fn clear_window_state(label: &str) {
+    let mut states = match WINDOW_STATES.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    states.remove(label);
+}
+
+fn apply_effect_only(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
     let win11 = is_windows_11(&tauri_plugin_os::version());
 
     match tint_for_strength(strength) {
@@ -44,12 +131,14 @@ fn is_windows_11(version: &Version) -> bool {
 }
 
 fn tint_for_strength(strength: GlassStrength) -> Option<(u8, u8, u8, u8)> {
-    // Dark neutral tint whose alpha increases with strength.
+    // Near-transparent neutral tint whose alpha rises gently with strength so
+    // the CSS --surface-tint layer controls theme color and Surface Opacity
+    // without double-tinting or clashing with Light Glass.
     match strength {
         GlassStrength::Off => None,
-        GlassStrength::Light => Some((18, 20, 26, 70)),
-        GlassStrength::Medium => Some((18, 20, 26, 130)),
-        GlassStrength::Heavy => Some((18, 20, 26, 195)),
+        GlassStrength::Light => Some((128, 128, 128, 1)),
+        GlassStrength::Medium => Some((128, 128, 128, 14)),
+        GlassStrength::Heavy => Some((128, 128, 128, 28)),
     }
 }
 
@@ -74,12 +163,14 @@ mod tests {
     }
 
     #[test]
-    fn tint_alpha_increases_with_strength() {
+    fn tint_alpha_stays_near_transparent_and_increases_with_strength() {
         assert!(tint_for_strength(GlassStrength::Off).is_none());
         let light = tint_for_strength(GlassStrength::Light).unwrap().3;
         let medium = tint_for_strength(GlassStrength::Medium).unwrap().3;
         let heavy = tint_for_strength(GlassStrength::Heavy).unwrap().3;
+        assert!(light >= 1);
         assert!(light < medium);
         assert!(medium < heavy);
+        assert!(heavy <= 32);
     }
 }
