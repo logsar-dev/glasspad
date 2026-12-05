@@ -13,6 +13,7 @@ export interface TitleBarProps {
   settingsButtonRef: RefObject<HTMLButtonElement | null>;
   onToggleSidebar: () => void;
   onToggleFloat: () => void;
+  onStickiesOnly: () => void;
   onToggleSettings: () => void;
   onMaximizeChange: (maximized: boolean) => void;
   onBeforeClose?: () => Promise<void>;
@@ -27,6 +28,7 @@ export function TitleBar({
   settingsButtonRef,
   onToggleSidebar,
   onToggleFloat,
+  onStickiesOnly,
   onToggleSettings,
   onMaximizeChange,
   onBeforeClose,
@@ -146,6 +148,35 @@ export function TitleBar({
     </button>
   );
 
+  const stickiesOnlyButton = (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label="Stickies Only mode"
+      title="Stickies Only (hide main window)"
+      onClick={onStickiesOnly}
+    >
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+        <rect
+          x="2.2"
+          y="2.2"
+          width="11.6"
+          height="11.6"
+          rx="2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M9.8 13.8V10.5a.7.7 0 0 1 .7-.7h3.3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+      </svg>
+    </button>
+  );
+
   const settingsButton = (
     <button
       ref={settingsButtonRef}
@@ -227,6 +258,7 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {stickiesOnlyButton}
             {floatButton}
             {settingsButton}
           </div>
@@ -246,6 +278,7 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {stickiesOnlyButton}
             {floatButton}
             {settingsButton}
             <div className={styles.winControls}>

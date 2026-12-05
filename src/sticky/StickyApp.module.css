@@ -1,0 +1,247 @@
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--surface-tint);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-window);
+  overflow: hidden;
+}
+
+.shellRolled {
+  height: 32px;
+}
+
+.titleBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-tint-elevated);
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+}
+
+.shellRolled .titleBar {
+  border-bottom-color: transparent;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tintDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sticky-tint-dot, rgba(220, 228, 240, 0.72));
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.statusError {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-error);
+  flex-shrink: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.iconButton {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
+}
+
+.iconButton:hover,
+.iconButtonActive {
+  background: var(--surface-tint-control-hover);
+  color: var(--text-primary);
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.closeButton:hover {
+  background: var(--windows-close-hover);
+  color: #ffffff;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.menuPopover {
+  position: fixed;
+  top: 34px;
+  right: 8px;
+  width: 220px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--popover-bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 40;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.menuSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menuLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.tintRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tintSwatchButton {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--surface-tint-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tintSwatchButtonActive {
+  border-color: var(--accent);
+}
+
+.tintSwatchCircle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+.slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.toggleRow:hover {
+  background: var(--surface-tint-control);
+}
+
+.togglePill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.togglePillOn {
+  color: var(--accent);
+}
+
+.menuDivider {
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.actionButton {
+  border: none;
+  border-radius: 6px;
+  background: var(--surface-tint-control);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.actionButton:hover {
+  background: var(--surface-tint-control-hover);
+}

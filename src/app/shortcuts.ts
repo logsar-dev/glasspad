@@ -5,6 +5,7 @@ export type ShortcutAction =
   | "toggle-pin"
   | "toggle-sidebar"
   | "toggle-float"
+  | "pop-out-sticky"
   | "open-settings"
   | "next-tab"
   | "prev-tab"
@@ -57,6 +58,9 @@ export function matchShortcut(
     }
     if (event.shiftKey && key === "f") {
       return "toggle-float";
+    }
+    if (event.shiftKey && key === "s") {
+      return "pop-out-sticky";
     }
   }
 

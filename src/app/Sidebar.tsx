@@ -33,6 +33,7 @@ export interface SidebarProps {
   onSelectListNote: (id: string) => void;
   onPinNote: (id: string, pinned: boolean) => void;
   onDuplicateNote: (id: string) => void;
+  onPopOutSticky: (id: string) => void;
   onDeleteNote: (id: string) => void;
   onResizeWidth: (width: number) => void;
 }
@@ -53,6 +54,7 @@ export function Sidebar({
   onSelectListNote,
   onPinNote,
   onDuplicateNote,
+  onPopOutSticky,
   onDeleteNote,
   onResizeWidth,
 }: SidebarProps) {
@@ -352,11 +354,12 @@ export function Sidebar({
                       type="button"
                       role="menuitem"
                       className={styles.menuItem}
-                      disabled
-                      title="Available in Phase 5"
+                      onClick={() => {
+                        setMenuNoteId(null);
+                        onPopOutSticky(note.id);
+                      }}
                     >
-                      <span>Pop out as sticky</span>
-                      <span className={styles.soonBadge}>Soon</span>
+                      Pop out as sticky
                     </button>
                     <button
                       type="button"

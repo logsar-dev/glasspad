@@ -289,6 +289,40 @@ export function App() {
     }
   }, [flushEditor, isFloating]);
 
+  const handlePopOutSticky = useCallback(
+    async (id: string) => {
+      setFloatError(null);
+      await flushEditor();
+      try {
+        await storeApi.openSticky(id);
+      } catch (err) {
+        setFloatError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [flushEditor],
+  );
+
+  const handleStickiesOnly = useCallback(async () => {
+    setFloatError(null);
+    await flushEditor();
+    try {
+      const existingStickies = await storeApi.listStickies();
+      if (existingStickies.length === 0) {
+        const state = useNotesStore.getState();
+        const targetId =
+          state.activeTabId ?? state.selectedListNoteId ?? state.notes[0]?.id;
+        if (!targetId) {
+          setFloatError("Open or create a note before entering Stickies Only.");
+          return;
+        }
+        await storeApi.openSticky(targetId);
+      }
+      await storeApi.setStickiesOnly(true);
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [flushEditor]);
+
   // Global keyboard shortcuts (Cmd on macOS, Ctrl on Windows).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -348,6 +382,14 @@ export function App() {
           void handleToggleFloat();
           break;
         }
+        case "pop-out-sticky": {
+          const state = useNotesStore.getState();
+          const targetId = state.activeTabId ?? state.selectedListNoteId;
+          if (targetId !== null) {
+            void handlePopOutSticky(targetId);
+          }
+          break;
+        }
         case "open-settings": {
           setSettingsOpen((open) => !open);
           break;
@@ -387,6 +429,7 @@ export function App() {
     handleCloseTab,
     handleDeleteNote,
     handleToggleFloat,
+    handlePopOutSticky,
     toggleSidebar,
     pinNote,
     flushEditor,
@@ -443,6 +486,9 @@ export function App() {
           onDuplicateNote={(id) => {
             void handleDuplicateNote(id);
           }}
+          onPopOutSticky={(id) => {
+            void handlePopOutSticky(id);
+          }}
           onDeleteNote={(id) => {
             void handleDeleteNote(id);
           }}
@@ -459,6 +505,9 @@ export function App() {
           }}
           onCloseTab={(id) => {
             void handleCloseTab(id);
+          }}
+          onPopOutSticky={(id) => {
+            void handlePopOutSticky(id);
           }}
           onReorderTabs={reorderTabs}
         />
@@ -535,6 +584,9 @@ export function App() {
         onToggleSidebar={toggleSidebar}
         onToggleFloat={() => {
           void handleToggleFloat();
+        }}
+        onStickiesOnly={() => {
+          void handleStickiesOnly();
         }}
         onToggleSettings={() => {
           setSettingsOpen((open) => !open);

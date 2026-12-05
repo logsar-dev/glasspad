@@ -1,15 +1,28 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./theme/tokens.css";
+import "./theme/tints.css";
 import { App } from "./app/App";
+import { getStickyNoteIdFromLabel, StickyApp } from "./sticky";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("Root element #root not found");
 }
 
+function resolveWindowLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return "main";
+  }
+}
+
+const stickyNoteId = getStickyNoteIdFromLabel(resolveWindowLabel());
+
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    {stickyNoteId !== null ? <StickyApp noteId={stickyNoteId} /> : <App />}
   </StrictMode>,
 );

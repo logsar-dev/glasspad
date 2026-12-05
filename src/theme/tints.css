@@ -1,0 +1,66 @@
+/* Per-sticky frosted glass tint palettes (Dark Glass + Light Glass). */
+
+:root[data-sticky-tint="clear"],
+:root[data-theme="dark"][data-sticky-tint="clear"] {
+  --surface-rgb: 18 20 26;
+  --surface-elevated-rgb: 28 32 42;
+  --sticky-tint-dot: rgba(235, 240, 250, 0.72);
+}
+
+:root[data-theme="light"][data-sticky-tint="clear"] {
+  --surface-rgb: 245 247 251;
+  --surface-elevated-rgb: 255 255 255;
+  --sticky-tint-dot: rgba(110, 122, 146, 0.7);
+}
+
+:root[data-sticky-tint="amber"],
+:root[data-theme="dark"][data-sticky-tint="amber"] {
+  --surface-rgb: 54 41 18;
+  --surface-elevated-rgb: 72 55 24;
+  --sticky-tint-dot: #f5b942;
+}
+
+:root[data-theme="light"][data-sticky-tint="amber"] {
+  --surface-rgb: 255 244 214;
+  --surface-elevated-rgb: 255 249 232;
+  --sticky-tint-dot: #d99116;
+}
+
+:root[data-sticky-tint="sage"],
+:root[data-theme="dark"][data-sticky-tint="sage"] {
+  --surface-rgb: 24 46 34;
+  --surface-elevated-rgb: 32 62 46;
+  --sticky-tint-dot: #65c98e;
+}
+
+:root[data-theme="light"][data-sticky-tint="sage"] {
+  --surface-rgb: 223 246 232;
+  --surface-elevated-rgb: 237 251 243;
+  --sticky-tint-dot: #2e8f57;
+}
+
+:root[data-sticky-tint="sky"],
+:root[data-theme="dark"][data-sticky-tint="sky"] {
+  --surface-rgb: 20 40 62;
+  --surface-elevated-rgb: 28 54 82;
+  --sticky-tint-dot: #66b8ff;
+}
+
+:root[data-theme="light"][data-sticky-tint="sky"] {
+  --surface-rgb: 222 241 255;
+  --surface-elevated-rgb: 237 247 255;
+  --sticky-tint-dot: #257ed1;
+}
+
+:root[data-sticky-tint="rose"],
+:root[data-theme="dark"][data-sticky-tint="rose"] {
+  --surface-rgb: 58 24 38;
+  --surface-elevated-rgb: 76 32 50;
+  --sticky-tint-dot: #f27ea3;
+}
+
+:root[data-theme="light"][data-sticky-tint="rose"] {
+  --surface-rgb: 255 228 237;
+  --surface-elevated-rgb: 255 240 245;
+  --sticky-tint-dot: #cc4472;
+}

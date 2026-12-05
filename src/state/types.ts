@@ -46,6 +46,34 @@ export interface MainWindowState {
   floatRect: WindowRect | null;
 }
 
+export type StickyTint = "clear" | "amber" | "sage" | "sky" | "rose";
+
+export interface StickyRecord {
+  noteId: string;
+  monitor: string;
+  x: number | null;
+  y: number | null;
+  w: number | null;
+  h: number | null;
+  tint: StickyTint;
+  opacity: number;
+  rolledUp: boolean;
+  onTop: boolean;
+  clickThrough: boolean;
+}
+
+export interface StickyPatch {
+  tint?: StickyTint;
+  opacity?: number;
+  rolledUp?: boolean;
+  onTop?: boolean;
+  clickThrough?: boolean;
+}
+
+export interface StickyEventPayload {
+  noteId: string;
+}
+
 export interface DeletedToastState {
   noteId: string;
   title: string;
@@ -62,8 +90,10 @@ export interface WorkspaceEventPayload {
 export const EVENT_NOTE_CHANGED = "note:changed";
 export const EVENT_NOTE_DELETED = "note:deleted";
 export const EVENT_WORKSPACE_CHANGED = "workspace:changed";
+export const EVENT_STICKY_CHANGED = "sticky:changed";
 export const EVENT_APP_WILL_QUIT = "app:will-quit";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";
 export const WORKSPACE_KEY_MAIN_WINDOW = "mainWindow";
+export const WORKSPACE_KEY_STICKIES_ONLY = "stickiesOnly";

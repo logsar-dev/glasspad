@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import styles from "./TabsBar.module.css";
 
 export interface TabDisplayItem {
@@ -12,7 +12,14 @@ export interface TabsBarProps {
   activeTabId: string | null;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
+  onPopOutSticky: (id: string) => void;
   onReorderTabs: (fromIndex: number, toIndex: number) => void;
+}
+
+interface TabContextMenuState {
+  tabId: string;
+  x: number;
+  y: number;
 }
 
 export function TabsBar({
@@ -20,10 +27,40 @@ export function TabsBar({
   activeTabId,
   onSelectTab,
   onCloseTab,
+  onPopOutSticky,
   onReorderTabs,
 }: TabsBarProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(
+    null,
+  );
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (contextMenu === null) {
+      return;
+    }
+    const handlePointerDown = (event: globalThis.MouseEvent) => {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node | null)
+      ) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setContextMenu(null);
+      }
+    };
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu]);
 
   if (tabs.length === 0) {
     return null;
@@ -81,6 +118,14 @@ export function TabsBar({
             onClick={() => {
               onSelectTab(tab.id);
             }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setContextMenu({
+                tabId: tab.id,
+                x: event.clientX,
+                y: event.clientY,
+              });
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
@@ -123,6 +168,40 @@ export function TabsBar({
           </div>
         );
       })}
+
+      {contextMenu !== null && (
+        <div
+          ref={menuRef}
+          className={styles.tabMenu}
+          role="menu"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.tabMenuItem}
+            onClick={() => {
+              const id = contextMenu.tabId;
+              setContextMenu(null);
+              onPopOutSticky(id);
+            }}
+          >
+            Pop out as sticky
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.tabMenuItem}
+            onClick={() => {
+              const id = contextMenu.tabId;
+              setContextMenu(null);
+              onCloseTab(id);
+            }}
+          >
+            Close tab
+          </button>
+        </div>
+      )}
     </div>
   );
 }

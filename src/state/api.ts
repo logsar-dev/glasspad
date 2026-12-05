@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
-import type { MainWindowState, Note, NoteFilter, NoteListItem } from "./types";
+import type {
+  MainWindowState,
+  Note,
+  NoteFilter,
+  NoteListItem,
+  StickyPatch,
+  StickyRecord,
+} from "./types";
 
 export async function listNotes(
   filter: NoteFilter = "all",
@@ -66,4 +73,39 @@ export async function setFloatMode(
   floating: boolean,
 ): Promise<MainWindowState> {
   return invoke<MainWindowState>("set_float_mode", { floating });
+}
+
+export async function listStickies(): Promise<StickyRecord[]> {
+  return invoke<StickyRecord[]>("list_stickies");
+}
+
+export async function getSticky(noteId: string): Promise<StickyRecord | null> {
+  return invoke<StickyRecord | null>("get_sticky", { noteId });
+}
+
+export async function openSticky(noteId: string): Promise<StickyRecord> {
+  return invoke<StickyRecord>("open_sticky", { noteId });
+}
+
+export async function updateSticky(
+  noteId: string,
+  patch: StickyPatch,
+): Promise<StickyRecord> {
+  return invoke<StickyRecord>("update_sticky", { noteId, patch });
+}
+
+export async function closeSticky(noteId: string): Promise<void> {
+  await invoke<void>("close_sticky", { noteId });
+}
+
+export async function getStickiesOnly(): Promise<boolean> {
+  return invoke<boolean>("get_stickies_only");
+}
+
+export async function setStickiesOnly(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>("set_stickies_only", { enabled });
+}
+
+export async function showMainWindow(): Promise<void> {
+  await invoke<void>("show_main_window");
 }
