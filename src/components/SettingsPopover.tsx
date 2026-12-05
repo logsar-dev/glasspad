@@ -1,15 +1,18 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
+  formatHotkeyForDisplay,
   MAX_SURFACE_OPACITY,
   MAX_TEXT_SIZE,
   MIN_SURFACE_OPACITY,
   MIN_TEXT_SIZE,
   resolveTextShadow,
+  storeApi,
   type AppSettings,
   type LayoutMode,
   type ThemeMode,
 } from "../state";
 import { GLASS_STRENGTH_OPTIONS } from "../theme/tokens";
+import { detectIsMacOS } from "./platform";
 import styles from "./SettingsPopover.module.css";
 
 const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
@@ -38,7 +41,35 @@ export function SettingsPopover({
   onResetDefaults,
   onClose,
 }: SettingsPopoverProps) {
+  const isMacOS = detectIsMacOS();
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [autostartError, setAutostartError] = useState<string | null>(null);
+  const [newQuickNoteDraft, setNewQuickNoteDraft] = useState(() =>
+    formatHotkeyForDisplay(settings.hotkeys.newQuickNote, isMacOS),
+  );
+  const [toggleStickiesDraft, setToggleStickiesDraft] = useState(() =>
+    formatHotkeyForDisplay(settings.hotkeys.toggleStickies, isMacOS),
+  );
+  const [hotkeyErrors, setHotkeyErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void storeApi
+      .getAutostart()
+      .then((enabled) => {
+        if (!cancelled) {
+          setAutostartEnabled(enabled);
+        }
+      })
+      .catch(() => {
+        // Ignore outside Tauri runtime.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const handleMouseDown = (event: MouseEvent) => {
@@ -66,6 +97,36 @@ export function SettingsPopover({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [anchorRef, onClose]);
+
+  const handleToggleAutostart = async () => {
+    setAutostartError(null);
+    try {
+      const next = await storeApi.setAutostart(!autostartEnabled);
+      setAutostartEnabled(next);
+    } catch (err) {
+      setAutostartError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleApplyHotkeys = async () => {
+    setHotkeyErrors([]);
+    try {
+      const status = await storeApi.updateGlobalHotkeys({
+        newQuickNote: newQuickNoteDraft,
+        toggleStickies: toggleStickiesDraft,
+      });
+      setNewQuickNoteDraft(
+        formatHotkeyForDisplay(status.config.newQuickNote, isMacOS),
+      );
+      setToggleStickiesDraft(
+        formatHotkeyForDisplay(status.config.toggleStickies, isMacOS),
+      );
+      setHotkeyErrors(status.errors);
+      onUpdate({ hotkeys: status.config });
+    } catch (err) {
+      setHotkeyErrors([err instanceof Error ? err.message : String(err)]);
+    }
+  };
 
   const opacityPercent = Math.round(settings.surfaceOpacity * 100);
   const effectiveTextShadow = resolveTextShadow(settings);
@@ -231,11 +292,165 @@ export function SettingsPopover({
         </button>
       </div>
 
+      <div className={styles.divider} role="separator" />
+
+      <div className={styles.section}>
+        <span className={styles.sectionHeading}>System</span>
+
+        <div className={styles.toggleRow}>
+          <div className={styles.toggleInfo}>
+            <span className={styles.label}>Hide from screen sharing</span>
+            <span className={styles.hint}>
+              Exclude Glass Notes from screen capture
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.hideFromScreenSharing}
+            aria-label="Hide from screen sharing"
+            className={`${styles.switch} ${
+              settings.hideFromScreenSharing ? styles.switchOn : ""
+            }`}
+            onClick={() => {
+              onUpdate({
+                hideFromScreenSharing: !settings.hideFromScreenSharing,
+              });
+            }}
+          >
+            <span className={styles.switchThumb} />
+          </button>
+        </div>
+
+        <div className={styles.toggleRow}>
+          <div className={styles.toggleInfo}>
+            <span className={styles.label}>Launch at login</span>
+            <span className={styles.hint}>Start automatically on sign-in</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autostartEnabled}
+            aria-label="Launch at login"
+            className={`${styles.switch} ${
+              autostartEnabled ? styles.switchOn : ""
+            }`}
+            onClick={() => {
+              void handleToggleAutostart();
+            }}
+          >
+            <span className={styles.switchThumb} />
+          </button>
+        </div>
+
+        {autostartError !== null && (
+          <p className={styles.inlineError} role="alert">
+            {autostartError}
+          </p>
+        )}
+
+        {isMacOS && (
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleInfo}>
+              <span className={styles.label}>Hide Dock icon</span>
+              <span className={styles.hint}>Keep app in the menu bar only</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.hideDockIcon}
+              aria-label="Hide Dock icon"
+              className={`${styles.switch} ${
+                settings.hideDockIcon ? styles.switchOn : ""
+              }`}
+              onClick={() => {
+                onUpdate({ hideDockIcon: !settings.hideDockIcon });
+              }}
+            >
+              <span className={styles.switchThumb} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className={styles.divider} role="separator" />
+
+      <div className={styles.section}>
+        <span className={styles.sectionHeading}>Global Hotkeys</span>
+
+        <div className={styles.hotkeyRow}>
+          <label className={styles.label} htmlFor="hotkey-new-quick-note">
+            New quick note
+          </label>
+          <input
+            id="hotkey-new-quick-note"
+            type="text"
+            className={styles.hotkeyInput}
+            value={newQuickNoteDraft}
+            onChange={(event) => {
+              setNewQuickNoteDraft(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void handleApplyHotkeys();
+              }
+            }}
+          />
+        </div>
+
+        <div className={styles.hotkeyRow}>
+          <label className={styles.label} htmlFor="hotkey-toggle-stickies">
+            Show/Hide stickies
+          </label>
+          <input
+            id="hotkey-toggle-stickies"
+            type="text"
+            className={styles.hotkeyInput}
+            value={toggleStickiesDraft}
+            onChange={(event) => {
+              setToggleStickiesDraft(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void handleApplyHotkeys();
+              }
+            }}
+          />
+        </div>
+
+        <div className={styles.hotkeyActions}>
+          <button
+            type="button"
+            className={styles.applyButton}
+            onClick={() => {
+              void handleApplyHotkeys();
+            }}
+          >
+            Apply hotkeys
+          </button>
+        </div>
+
+        {hotkeyErrors.map((err) => (
+          <p key={err} className={styles.inlineError} role="alert">
+            {err}
+          </p>
+        ))}
+      </div>
+
       <div className={styles.footer}>
         <button
           type="button"
           className={styles.resetButton}
-          onClick={onResetDefaults}
+          onClick={() => {
+            setHotkeyErrors([]);
+            setNewQuickNoteDraft(
+              formatHotkeyForDisplay("Control+Alt+KeyN", isMacOS),
+            );
+            setToggleStickiesDraft(
+              formatHotkeyForDisplay("Control+Alt+KeyS", isMacOS),
+            );
+            onResetDefaults();
+          }}
         >
           Reset to defaults
         </button>

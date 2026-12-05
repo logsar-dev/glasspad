@@ -3,9 +3,11 @@ import {
   clampPaneRect,
   clampSurfaceOpacity,
   clampTextSize,
+  DEFAULT_HOTKEYS,
   DEFAULT_PANE_RECT,
   DEFAULT_SETTINGS,
   dragPaneRect,
+  formatHotkeyForDisplay,
   MAX_SURFACE_OPACITY,
   MAX_TEXT_SIZE,
   MIN_PANE_HEIGHT_FRACTION,
@@ -105,6 +107,9 @@ describe("settings defaults and clamping", () => {
       layout: "floating",
       textShadow: false,
       paneRect: DEFAULT_PANE_RECT,
+      hideDockIcon: false,
+      hideFromScreenSharing: false,
+      hotkeys: DEFAULT_HOTKEYS,
     });
 
     expect(
@@ -114,6 +119,21 @@ describe("settings defaults and clamping", () => {
         layout: "unknown",
       }),
     ).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("formats global hotkeys cleanly for macOS and Windows", () => {
+    expect(formatHotkeyForDisplay("Control+Alt+KeyN", true)).toBe(
+      "Ctrl+Option+N",
+    );
+    expect(formatHotkeyForDisplay("Control+Alt+KeyN", false)).toBe(
+      "Ctrl+Alt+N",
+    );
+    expect(formatHotkeyForDisplay("Super+Shift+Digit5", true)).toBe(
+      "Cmd+Shift+5",
+    );
+    expect(formatHotkeyForDisplay("Super+Shift+Digit5", false)).toBe(
+      "Win+Shift+5",
+    );
   });
 });
 
@@ -213,6 +233,20 @@ describe("useSettingsStore synchronization", () => {
     expect(useSettingsStore.getState().settings.textSize).toBe(18);
     expect(mockInvoke).toHaveBeenCalledWith("set_glass_strength", {
       strength: "light",
+    });
+  });
+
+  it("triggers Dock visibility and screen-sharing commands when toggled", async () => {
+    await useSettingsStore.getState().updateSettings({
+      hideDockIcon: true,
+      hideFromScreenSharing: true,
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith("set_dock_icon_hidden", {
+      hidden: true,
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("set_content_protection", {
+      enabled: true,
     });
   });
 });

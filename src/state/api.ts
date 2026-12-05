@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
 import type {
+  HotkeyConfig,
+  HotkeyStatus,
   MainWindowState,
   Note,
   NoteFilter,
@@ -108,4 +110,26 @@ export async function setStickiesOnly(enabled: boolean): Promise<boolean> {
 
 export async function showMainWindow(): Promise<void> {
   await invoke<void>("show_main_window");
+}
+
+export async function setDockIconHidden(hidden: boolean): Promise<void> {
+  await invoke<void>("set_dock_icon_hidden", { hidden });
+}
+
+export async function setContentProtection(enabled: boolean): Promise<void> {
+  await invoke<void>("set_content_protection", { enabled });
+}
+
+export async function updateGlobalHotkeys(
+  config: HotkeyConfig,
+): Promise<HotkeyStatus> {
+  return invoke<HotkeyStatus>("update_global_hotkeys", { config });
+}
+
+export async function getAutostart(): Promise<boolean> {
+  return invoke<boolean>("get_autostart");
+}
+
+export async function setAutostart(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>("set_autostart", { enabled });
 }

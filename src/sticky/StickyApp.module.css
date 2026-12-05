@@ -68,6 +68,18 @@
   flex-shrink: 0;
 }
 
+.clickThroughBadge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-tint-control-hover);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .actions {
   display: flex;
   align-items: center;

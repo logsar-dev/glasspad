@@ -400,6 +400,14 @@ export function StickyApp({ noteId }: StickyAppProps) {
           <span className={styles.title} data-tauri-drag-region>
             {displayTitle}
           </span>
+          {sticky.clickThrough && (
+            <span
+              className={styles.clickThroughBadge}
+              title="Click-through enabled — press Show/Hide stickies hotkey to turn off"
+            >
+              Click-through
+            </span>
+          )}
           {saveStatus === "error" && (
             <span className={styles.statusError} aria-live="polite">
               Not saved
@@ -527,6 +535,28 @@ export function StickyApp({ noteId }: StickyAppProps) {
               }`}
             >
               {sticky.onTop ? "On" : "Off"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={styles.toggleRow}
+            aria-pressed={sticky.clickThrough}
+            onClick={() => {
+              const next = !sticky.clickThrough;
+              if (next) {
+                setMenuOpen(false);
+              }
+              void applyStickyPatch({ clickThrough: next });
+            }}
+          >
+            <span>Click-through</span>
+            <span
+              className={`${styles.togglePill} ${
+                sticky.clickThrough ? styles.togglePillOn : ""
+              }`}
+            >
+              {sticky.clickThrough ? "On" : "Off"}
             </span>
           </button>
 

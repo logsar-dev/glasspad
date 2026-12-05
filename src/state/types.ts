@@ -70,6 +70,16 @@ export interface StickyPatch {
   clickThrough?: boolean;
 }
 
+export interface HotkeyConfig {
+  newQuickNote: string;
+  toggleStickies: string;
+}
+
+export interface HotkeyStatus {
+  config: HotkeyConfig;
+  errors: string[];
+}
+
 export interface StickyEventPayload {
   noteId: string;
 }
@@ -92,6 +102,8 @@ export const EVENT_NOTE_DELETED = "note:deleted";
 export const EVENT_WORKSPACE_CHANGED = "workspace:changed";
 export const EVENT_STICKY_CHANGED = "sticky:changed";
 export const EVENT_APP_WILL_QUIT = "app:will-quit";
+export const EVENT_APP_OPEN_NOTE = "app:open-note";
+export const EVENT_APP_OPEN_SETTINGS = "app:open-settings";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";

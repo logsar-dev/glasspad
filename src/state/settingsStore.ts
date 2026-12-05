@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { isGlassStrength, type GlassStrength } from "../theme/tokens";
 import * as api from "./api";
+import type { HotkeyConfig } from "./types";
 
 export const WORKSPACE_KEY_SETTINGS = "settings";
 
@@ -36,6 +37,11 @@ export interface PixelRect {
   h: number;
 }
 
+export const DEFAULT_HOTKEYS: HotkeyConfig = {
+  newQuickNote: "Control+Alt+KeyN",
+  toggleStickies: "Control+Alt+KeyS",
+};
+
 export interface AppSettings {
   theme: ThemeMode;
   surfaceOpacity: number;
@@ -45,6 +51,9 @@ export interface AppSettings {
   /** `null` = automatic (enabled below 50% surface opacity); boolean = explicit override. */
   textShadow: boolean | null;
   paneRect: PaneRect;
+  hideDockIcon: boolean;
+  hideFromScreenSharing: boolean;
+  hotkeys: HotkeyConfig;
 }
 
 export const DEFAULT_PANE_RECT: PaneRect = {
@@ -62,7 +71,42 @@ export const DEFAULT_SETTINGS: AppSettings = {
   layout: "centered",
   textShadow: null,
   paneRect: DEFAULT_PANE_RECT,
+  hideDockIcon: false,
+  hideFromScreenSharing: false,
+  hotkeys: DEFAULT_HOTKEYS,
 };
+
+export function formatHotkeyForDisplay(
+  hotkey: string,
+  isMacOS: boolean,
+): string {
+  return hotkey
+    .split("+")
+    .map((part) => {
+      const trimmed = part.trim();
+      const lower = trimmed.toLowerCase();
+      if (lower === "control" || lower === "ctrl") {
+        return "Ctrl";
+      }
+      if (lower === "alt" || lower === "option") {
+        return isMacOS ? "Option" : "Alt";
+      }
+      if (lower === "shift") {
+        return "Shift";
+      }
+      if (lower === "super" || lower === "meta" || lower === "cmd") {
+        return isMacOS ? "Cmd" : "Win";
+      }
+      if (trimmed.startsWith("Key") && trimmed.length === 4) {
+        return trimmed.slice(3).toUpperCase();
+      }
+      if (trimmed.startsWith("Digit") && trimmed.length === 6) {
+        return trimmed.slice(5);
+      }
+      return trimmed;
+    })
+    .join("+");
+}
 
 function roundFraction(value: number): number {
   return Math.round(value * 10_000) / 10_000;
@@ -230,7 +274,11 @@ function isLayoutMode(value: unknown): value is LayoutMode {
 
 export function normalizeSettings(raw: unknown): AppSettings {
   if (raw === null || typeof raw !== "object") {
-    return { ...DEFAULT_SETTINGS, paneRect: { ...DEFAULT_PANE_RECT } };
+    return {
+      ...DEFAULT_SETTINGS,
+      paneRect: { ...DEFAULT_PANE_RECT },
+      hotkeys: { ...DEFAULT_HOTKEYS },
+    };
   }
 
   const obj = raw as Record<string, unknown>;
@@ -258,6 +306,31 @@ export function normalizeSettings(raw: unknown): AppSettings {
     obj.paneRect !== null && typeof obj.paneRect === "object"
       ? clampPaneRect(obj.paneRect as Partial<PaneRect>)
       : { ...DEFAULT_PANE_RECT };
+  const hideDockIcon =
+    typeof obj.hideDockIcon === "boolean"
+      ? obj.hideDockIcon
+      : DEFAULT_SETTINGS.hideDockIcon;
+  const hideFromScreenSharing =
+    typeof obj.hideFromScreenSharing === "boolean"
+      ? obj.hideFromScreenSharing
+      : DEFAULT_SETTINGS.hideFromScreenSharing;
+
+  const rawHotkeys =
+    obj.hotkeys !== null && typeof obj.hotkeys === "object"
+      ? (obj.hotkeys as Record<string, unknown>)
+      : null;
+  const hotkeys: HotkeyConfig = {
+    newQuickNote:
+      typeof rawHotkeys?.newQuickNote === "string" &&
+      rawHotkeys.newQuickNote.trim().length > 0
+        ? rawHotkeys.newQuickNote.trim()
+        : DEFAULT_HOTKEYS.newQuickNote,
+    toggleStickies:
+      typeof rawHotkeys?.toggleStickies === "string" &&
+      rawHotkeys.toggleStickies.trim().length > 0
+        ? rawHotkeys.toggleStickies.trim()
+        : DEFAULT_HOTKEYS.toggleStickies,
+  };
 
   return {
     theme,
@@ -267,6 +340,9 @@ export function normalizeSettings(raw: unknown): AppSettings {
     layout,
     textShadow,
     paneRect,
+    hideDockIcon,
+    hideFromScreenSharing,
+    hotkeys,
   };
 }
 
@@ -328,7 +404,11 @@ export interface SettingsStoreState {
 }
 
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
-  settings: { ...DEFAULT_SETTINGS, paneRect: { ...DEFAULT_PANE_RECT } },
+  settings: {
+    ...DEFAULT_SETTINGS,
+    paneRect: { ...DEFAULT_PANE_RECT },
+    hotkeys: { ...DEFAULT_HOTKEYS },
+  },
   hydrated: false,
   error: null,
 
@@ -357,6 +437,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     if (next.glassStrength !== prev.glassStrength) {
       applyNativeGlass(next.glassStrength);
     }
+    if (next.hideDockIcon !== prev.hideDockIcon) {
+      void api.setDockIconHidden(next.hideDockIcon).catch(() => {});
+    }
+    if (next.hideFromScreenSharing !== prev.hideFromScreenSharing) {
+      void api.setContentProtection(next.hideFromScreenSharing).catch(() => {});
+    }
     set({ settings: next, error: null });
 
     try {
@@ -370,9 +456,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next: AppSettings = {
       ...DEFAULT_SETTINGS,
       paneRect: { ...DEFAULT_PANE_RECT },
+      hotkeys: { ...DEFAULT_HOTKEYS },
     };
     applySettingsToDocument(next);
     applyNativeGlass(next.glassStrength);
+    void api.setDockIconHidden(next.hideDockIcon).catch(() => {});
+    void api.setContentProtection(next.hideFromScreenSharing).catch(() => {});
+    void api.updateGlobalHotkeys(next.hotkeys).catch(() => {});
     set({ settings: next, error: null });
 
     try {

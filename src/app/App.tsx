@@ -8,6 +8,8 @@ import { Toast } from "../components/Toast";
 import { MarkdownEditor } from "../editor";
 import {
   applySettingsToDocument,
+  EVENT_APP_OPEN_NOTE,
+  EVENT_APP_OPEN_SETTINGS,
   EVENT_APP_WILL_QUIT,
   EVENT_WORKSPACE_CHANGED,
   storeApi,
@@ -15,6 +17,7 @@ import {
   useNotesStore,
   useSettingsStore,
   WORKSPACE_KEY_MAIN_WINDOW,
+  type NoteEventPayload,
   type WorkspaceEventPayload,
 } from "../state";
 import { FloatingPane } from "./FloatingPane";
@@ -97,6 +100,8 @@ export function App() {
 
     let disposed = false;
     let unlistenMainWin: (() => void) | null = null;
+    let unlistenOpenNote: (() => void) | null = null;
+    let unlistenOpenSettings: (() => void) | null = null;
     void listen<WorkspaceEventPayload>(EVENT_WORKSPACE_CHANGED, (event) => {
       if (event.payload.key === WORKSPACE_KEY_MAIN_WINDOW) {
         void storeApi
@@ -118,14 +123,47 @@ export function App() {
       })
       .catch(() => {});
 
+    void listen<NoteEventPayload>(EVENT_APP_OPEN_NOTE, (event) => {
+      void (async () => {
+        await flushEditor();
+        await openNoteInTab(event.payload.id);
+      })();
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenOpenNote = unlisten;
+        }
+      })
+      .catch(() => {});
+
+    void listen(EVENT_APP_OPEN_SETTINGS, () => {
+      setSettingsOpen(true);
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenOpenSettings = unlisten;
+        }
+      })
+      .catch(() => {});
+
     return () => {
       disposed = true;
       if (unlistenMainWin) {
         unlistenMainWin();
       }
+      if (unlistenOpenNote) {
+        unlistenOpenNote();
+      }
+      if (unlistenOpenSettings) {
+        unlistenOpenSettings();
+      }
       unsubscribe();
     };
-  }, [hydrateNotes, hydrateSettings]);
+  }, [hydrateNotes, hydrateSettings, flushEditor, openNoteInTab]);
 
   // Keep "Follow system" theme synced when the OS switches dark/light appearance.
   useEffect(() => {
