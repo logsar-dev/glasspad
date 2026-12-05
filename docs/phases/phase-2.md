@@ -43,6 +43,15 @@ Do ONLY this phase. Keep the Phase 0 glass as is; theme and settings come in Pha
     - If the database cannot open, show a native error dialog (file path,
       "Open backups folder") before exiting.
 
+11. Phase 2 review follow-ups, "Phase 2.1" (see `docs/reviews/phase-2-review.md`):
+    - Flush every window before the app quits (`RunEvent::ExitRequested`,
+      `app:will-quit` event, `ready_to_quit` command, 1 s timeout).
+    - One save in flight per note, newest text wins; on failure show
+      "Not saved", keep the note dirty, retry after 1 s, 2 s, 5 s.
+    - Remote editor updates use `Transaction.addToHistory.of(false)`.
+    - Cargo test: 1,000 notes, `list_notes` and `search_notes` under 50 ms
+      in release builds.
+
 ## Tests
 
 - Vitest: tab open/close/reorder, filter logic, autosave timing (fake timers),

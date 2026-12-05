@@ -14,7 +14,7 @@ copied below.
 
 ## Current phase
 
-**Phase 2 — Core editor.** Brief: `docs/phases/phase-2.md`.
+**Phase 2.1 — Core editor follow-ups.** Brief: `docs/phases/phase-2.md`, step 11. Phase 3 starts only after the owner's Windows 11 check.
 
 Briefs for every phase are in `docs/phases/phase-0.md` to `phase-8.md`. Work only
 on the current phase; later briefs are for context. Do not start the next phase
@@ -134,7 +134,7 @@ docs/phases/         one brief per phase
 | --- | --- | --- |
 | 0 | Setup and CI | Done — CI green; Windows 11 visual check pending (before Phase 3) |
 | 1 | Store and sync | Done |
-| 2 | Core editor | Done |
+| 2 | Core editor | Done; 2.1 follow-ups in progress — see docs/reviews/phase-2-review.md |
 | 3 | Glass and settings | Not started |
 | 4 | Float on Top | Not started |
 | 5 | Sticky windows | Not started |
