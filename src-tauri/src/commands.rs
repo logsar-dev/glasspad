@@ -6,7 +6,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 use crate::events;
 use crate::platform::{self, GlassStrength};
 use crate::store::{Note, NoteFilter, NoteListItem, Store};
-use crate::windows::QuitCoordinator;
+use crate::windows::{self, MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW};
 
 async fn run_store<T, F>(store: State<'_, Arc<Store>>, task: F) -> Result<T, String>
 where
@@ -145,4 +145,23 @@ pub fn ready_to_quit(
     if coordinator.mark_window_ready(window.label()) {
         app.exit(0);
     }
+}
+
+#[tauri::command]
+pub async fn get_main_window_state(
+    store: State<'_, Arc<Store>>,
+) -> Result<MainWindowState, String> {
+    run_store(store, |s| Ok(windows::load_main_window_state(s))).await
+}
+
+#[tauri::command]
+pub fn set_float_mode(
+    app: AppHandle,
+    window: WebviewWindow,
+    store: State<'_, Arc<Store>>,
+    floating: bool,
+) -> Result<MainWindowState, String> {
+    let next = windows::set_main_float_mode(&window, store.inner(), floating)?;
+    events::emit_workspace_changed(&app, WORKSPACE_KEY_MAIN_WINDOW);
+    Ok(next)
 }

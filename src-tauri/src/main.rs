@@ -61,7 +61,7 @@ fn handle_database_open_error(app: &tauri::App, app_data_dir: &Path, err: &str) 
 fn main() {
     let quit_coordinator = Arc::new(QuitCoordinator::new());
 
-    let app = tauri::Builder::default()
+    let app = platform::init_plugins(tauri::Builder::default())
         .manage(Arc::clone(&quit_coordinator))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(main_window) = app.get_webview_window("main") {
@@ -125,6 +125,14 @@ fn main() {
                 eprintln!("Glass Notes: failed to apply startup glass effect: {err}");
             }
 
+            if let Some(store) = app.try_state::<Arc<Store>>() {
+                if let Err(err) =
+                    windows::restore_main_window_on_launch(&main_window, store.inner())
+                {
+                    eprintln!("Glass Notes: failed to restore main window geometry: {err}");
+                }
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -141,6 +149,8 @@ fn main() {
             commands::get_workspace,
             commands::set_workspace,
             commands::ready_to_quit,
+            commands::get_main_window_state,
+            commands::set_float_mode,
         ])
         .build(tauri::generate_context!());
 
@@ -188,6 +198,25 @@ fn main() {
         } => {
             if let Some(window) = app_handle.get_webview_window(&label) {
                 platform::handle_window_moved(&window);
+                if label == "main" {
+                    if let Some(store) = app_handle.try_state::<Arc<Store>>() {
+                        windows::schedule_save_main_window_bounds(&window, store.inner());
+                    }
+                }
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Resized(_),
+            ..
+        } => {
+            if label == "main" {
+                if let (Some(window), Some(store)) = (
+                    app_handle.get_webview_window(&label),
+                    app_handle.try_state::<Arc<Store>>(),
+                ) {
+                    windows::schedule_save_main_window_bounds(&window, store.inner());
+                }
             }
         }
         RunEvent::WindowEvent {

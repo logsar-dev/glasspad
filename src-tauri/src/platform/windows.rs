@@ -4,7 +4,7 @@ use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use tauri::WebviewWindow;
+use tauri::{Builder, Runtime, WebviewWindow};
 use tauri_plugin_os::Version;
 use window_vibrancy::{apply_acrylic, apply_blur, clear_acrylic, clear_blur};
 
@@ -22,6 +22,21 @@ struct WindowGlassState {
 
 static WINDOW_STATES: LazyLock<Mutex<HashMap<String, WindowGlassState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder
+}
+
+pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String> {
+    window
+        .set_always_on_top(floating)
+        .map_err(|err| format!("Failed to update Windows always-on-top state: {err}"))?;
+    // Keep the floating main window visible in the Windows taskbar.
+    window
+        .set_skip_taskbar(false)
+        .map_err(|err| format!("Failed to keep Windows taskbar presence: {err}"))?;
+    Ok(())
+}
 
 pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
     {

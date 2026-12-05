@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::WebviewWindow;
+use tauri::{Builder, Runtime, WebviewWindow};
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -50,6 +50,25 @@ impl FromStr for GlassStrength {
     }
 }
 
+/// Registers OS-specific plugins (such as `tauri-nspanel` on macOS) without
+/// leaking platform `#[cfg]` checks outside `platform/`.
+pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::init_plugins(builder)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::init_plugins(builder)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        builder
+    }
+}
+
 /// Extracts `glassStrength` from the persisted `workspace.settings` JSON object,
 /// falling back to `GlassStrength::Off` (labeled "Clear" in the UI).
 pub fn glass_strength_from_settings(settings: Option<&Value>) -> GlassStrength {
@@ -75,6 +94,25 @@ pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<()
     {
         let _ = (window, strength);
         Err("Native glass is only supported on macOS and Windows".to_string())
+    }
+}
+
+/// Toggles native floating / always-on-top panel behaviour for a window.
+pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::set_floating(window, floating)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::set_floating(window, floating)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (window, floating);
+        Err("Floating mode is only supported on macOS and Windows".to_string())
     }
 }
 

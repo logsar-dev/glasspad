@@ -1,13 +1,45 @@
+#![allow(deprecated)]
+
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
-use std::sync::mpsc;
+use std::sync::{mpsc, LazyLock, Mutex};
 
-use tauri::WebviewWindow;
+use tauri::{Builder, Manager, Runtime, WebviewWindow};
+use tauri_nspanel::cocoa::appkit::{NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
+use tauri_nspanel::cocoa::base::id;
+use tauri_nspanel::cocoa::foundation::NSInteger;
+use tauri_nspanel::objc_foundation::INSObject;
+use tauri_nspanel::raw_nspanel::{object_setClass, RawNSPanel};
+use tauri_nspanel::{ManagerExt, WebviewWindowExt};
 use window_vibrancy::{
     apply_vibrancy, clear_vibrancy, Error, NSVisualEffectMaterial, NSVisualEffectState,
 };
 
 use super::GlassStrength;
+
+const NS_FLOATING_WINDOW_LEVEL: i32 = 3;
+const NS_NORMAL_WINDOW_LEVEL: NSInteger = 0;
+const NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL: i32 = 1 << 7;
+
+extern "C" {
+    fn object_getClass(obj: id) -> id;
+}
+
+#[derive(Clone, Copy)]
+struct SavedWindowMeta {
+    original_class: usize,
+    original_style_mask: NSWindowStyleMask,
+    original_level: NSInteger,
+    original_collection_behavior: NSWindowCollectionBehavior,
+}
+
+static SAVED_WINDOWS: LazyLock<Mutex<HashMap<String, SavedWindowMeta>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder.plugin(tauri_nspanel::init())
+}
 
 pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<(), String> {
     match apply_glass_direct(window, strength) {
@@ -50,6 +82,101 @@ fn apply_material(window: &WebviewWindow, material: NSVisualEffectMaterial) -> R
     apply_vibrancy(window, material, Some(NSVisualEffectState::Active), None)
 }
 
+/// Converts a Tauri window into a non-activating floating `NSPanel` that stays
+/// above full-screen apps and joins all Spaces, and converts it back when disabled.
+pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String> {
+    let label = window.label().to_string();
+    let ns_window = window
+        .ns_window()
+        .map_err(|err| format!("Failed to access NSWindow for '{label}': {err}"))?
+        as id;
+
+    if floating {
+        let style_mask = unsafe { NSWindow::styleMask(ns_window) };
+        let level = unsafe { NSWindow::level(ns_window) };
+        let collection_behavior = unsafe { NSWindow::collectionBehavior(ns_window) };
+        let original_class = unsafe { object_getClass(ns_window) } as usize;
+
+        {
+            let mut saved = match SAVED_WINDOWS.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            saved.entry(label.clone()).or_insert(SavedWindowMeta {
+                original_class,
+                original_style_mask: style_mask,
+                original_level: level,
+                original_collection_behavior: collection_behavior,
+            });
+        }
+
+        let panel = match window.app_handle().get_webview_panel(&label) {
+            Ok(existing) => {
+                // Re-apply the RawNSPanel ObjC class after a prior exit from float mode.
+                unsafe {
+                    object_setClass(ns_window, RawNSPanel::class() as *const _ as id);
+                }
+                existing
+            }
+            Err(_) => window
+                .to_panel()
+                .map_err(|err| format!("Failed to convert window '{label}' to NSPanel: {err}"))?,
+        };
+
+        panel.set_floating_panel(true);
+        panel.set_level(NS_FLOATING_WINDOW_LEVEL);
+        panel.set_hides_on_deactivate(false);
+        panel.set_becomes_key_only_if_needed(true);
+        panel.set_collection_behaviour(
+            NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
+                | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary,
+        );
+
+        let next_mask = (style_mask.bits() as i32) | NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL;
+        panel.set_style_mask(next_mask);
+        panel.order_front_regardless();
+        Ok(())
+    } else {
+        let saved_meta = {
+            let mut saved = match SAVED_WINDOWS.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            saved.remove(&label)
+        };
+
+        if let Ok(panel) = window.app_handle().get_webview_panel(&label) {
+            panel.set_floating_panel(false);
+            panel.set_becomes_key_only_if_needed(false);
+            if saved_meta.is_none() {
+                let current_mask = unsafe { NSWindow::styleMask(ns_window) };
+                panel.set_style_mask(
+                    (current_mask.bits() as i32) & !NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL,
+                );
+            }
+        }
+
+        if let Some(meta) = saved_meta {
+            unsafe {
+                NSWindow::setLevel_(ns_window, meta.original_level);
+                NSWindow::setCollectionBehavior_(ns_window, meta.original_collection_behavior);
+                NSWindow::setStyleMask_(ns_window, meta.original_style_mask);
+                object_setClass(ns_window, meta.original_class as id);
+            }
+        } else {
+            unsafe {
+                NSWindow::setLevel_(ns_window, NS_NORMAL_WINDOW_LEVEL);
+                NSWindow::setCollectionBehavior_(
+                    ns_window,
+                    NSWindowCollectionBehavior::NSWindowCollectionBehaviorDefault,
+                );
+            }
+        }
+
+        Ok(())
+    }
+}
+
 pub fn open_folder(path: &Path) -> Result<(), String> {
     Command::new("open")
         .arg(path)
@@ -60,4 +187,10 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
 
 pub fn handle_window_moved(_window: &WebviewWindow) {}
 
-pub fn clear_window_state(_label: &str) {}
+pub fn clear_window_state(label: &str) {
+    let mut saved = match SAVED_WINDOWS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    saved.remove(label);
+}
