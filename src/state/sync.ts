@@ -1,5 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useNotesStore } from "./notesStore";
+import { useSettingsStore, WORKSPACE_KEY_SETTINGS } from "./settingsStore";
 import {
   EVENT_NOTE_CHANGED,
   EVENT_NOTE_DELETED,
@@ -26,9 +27,11 @@ export function subscribeStoreEvents(): () => void {
         useNotesStore.getState().handleNoteDeleted(event.payload.id);
       }),
       listen<WorkspaceEventPayload>(EVENT_WORKSPACE_CHANGED, (event) => {
-        void useWorkspaceStore
-          .getState()
-          .handleWorkspaceChanged(event.payload.key);
+        const key = event.payload.key;
+        void useWorkspaceStore.getState().handleWorkspaceChanged(key);
+        if (key === WORKSPACE_KEY_SETTINGS) {
+          void useSettingsStore.getState().handleSettingsChanged();
+        }
       }),
     ]);
 

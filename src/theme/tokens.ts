@@ -6,7 +6,7 @@ export interface GlassStrengthOption {
 }
 
 export const GLASS_STRENGTH_OPTIONS: readonly GlassStrengthOption[] = [
-  { value: "off", label: "Off" },
+  { value: "off", label: "Clear" },
   { value: "light", label: "Light" },
   { value: "medium", label: "Medium" },
   { value: "heavy", label: "Heavy" },
