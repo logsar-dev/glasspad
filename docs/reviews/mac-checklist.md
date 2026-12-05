@@ -37,3 +37,11 @@ underneath it. Agents: append the checks for each phase you finish.
 - [ ] Enable Click-through on a sticky: "Click-through" badge appears and clicks pass through to apps behind; press Ctrl+Option+S to turn click-through off cleanly.
 - [ ] Toggle "Hide from screen sharing" on: main window and stickies are invisible in a Zoom / Teams / QuickTime screen capture; survives relaunch.
 - [ ] Toggle "Launch at login" on/off in Settings; launching a second copy of Glass Notes focuses the running app.
+
+## Phase 7 — Backdrops and files
+- [ ] Switch backdrops in Settings: None (real desktop), Studio (Atelier, Monolith, Courtyard), Grid, Minimal (colour swatches), and Reference Image — all appear in the main window under the glass tint, and never inside sticky windows.
+- [ ] Choose a PNG/JPG/WebP reference image (and try dropping an image onto the main window); toggle Cover/Contain and adjust Dim (0%–80%); relaunch and confirm the backdrop restores.
+- [ ] Export current note as `.md` and `.txt` (and via sidebar menu), export all notes to a folder of `.md` files, and export the full workspace as `.json`.
+- [ ] Drag and drop `.md` / `.txt` files onto the main window: each becomes a new note with a count toast.
+- [ ] Import a workspace `.json` file via file picker and drag-and-drop: test both **Merge** (skips existing IDs) and **Replace everything** (creates a pre-import backup in `backups/`, restores identical notes, stickies, settings, and search works).
+- [ ] Try dropping an unsupported file or a file over 10 MB: clear error message appears and nothing changes.

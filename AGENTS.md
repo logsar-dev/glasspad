@@ -168,5 +168,5 @@ docs/phases/         one brief per phase
 | 4 | Float on Top | Done — CI green, see docs/reports/phase-4.md |
 | 5 | Sticky windows | Done — CI green, see docs/reports/phase-5.md |
 | 6 | System features | Done — CI green, see docs/reports/phase-6.md |
-| 7 | Backdrops and files | Not started |
+| 7 | Backdrops and files | Built & locally verified — blocked on GitHub Actions billing (see docs/reports/phase-7.md) |
 | 8 | Hardening and 1.0 release | Not started |
