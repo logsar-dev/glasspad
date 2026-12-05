@@ -27,3 +27,13 @@ underneath it. Agents: append the checks for each phase you finish.
 - [ ] Close a sticky (note remains in sidebar); delete a note whose sticky is open (sticky closes automatically).
 - [ ] Enable Stickies Only mode, relaunch, verify only stickies appear; use "Show main window" from a sticky menu to bring the main window back.
 - [ ] Relaunch after unplugging or changing displays: stickies from missing monitors reappear fully visible on the primary display.
+
+## Phase 6 — System features
+- [ ] Menu bar monochrome icon appears cleanly in light and dark menu bars; menu lists the 5 most recent notes, New Note, Show/Hide All Stickies, Stickies Only, Settings, and Quit.
+- [ ] Clicking a recent note in the menu bar opens and focuses it in the main window (even from Stickies Only mode).
+- [ ] Toggle "Hide Dock icon" in Settings: Dock icon disappears while menu bar icon remains; survives relaunch.
+- [ ] While another app (e.g. Safari) has focus, press Ctrl+Option+N to pop open a new sticky near the cursor, and Ctrl+Option+S to hide/show all stickies.
+- [ ] Edit global hotkeys in Settings; try an invalid or conflicting hotkey and verify a clear error message appears.
+- [ ] Enable Click-through on a sticky: "Click-through" badge appears and clicks pass through to apps behind; press Ctrl+Option+S to turn click-through off cleanly.
+- [ ] Toggle "Hide from screen sharing" on: main window and stickies are invisible in a Zoom / Teams / QuickTime screen capture; survives relaunch.
+- [ ] Toggle "Launch at login" on/off in Settings; launching a second copy of Glass Notes focuses the running app.
