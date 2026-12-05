@@ -150,8 +150,9 @@ export function TitleBar({
     <button
       ref={settingsButtonRef}
       type="button"
-      className={`${styles.iconButton} ${settingsOpen ? styles.iconButtonActive : ""
-        }`}
+      className={`${styles.iconButton} ${
+        settingsOpen ? styles.iconButtonActive : ""
+      }`}
       aria-label="Settings"
       aria-haspopup="dialog"
       aria-expanded={settingsOpen}
