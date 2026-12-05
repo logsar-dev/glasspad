@@ -14,7 +14,23 @@ copied below.
 
 ## Current phase
 
-**Phase 3 — Glass and settings.** Brief: `docs/phases/phase-3.md`.
+**Phases 4 to 7, back to back** (owner decision, 2026-12-05: finish quickly).
+Briefs: `docs/phases/phase-4.md` ... `phase-7.md`.
+
+Work through Phase 4, 5, 6 and 7 in order without waiting for the owner between
+them. For each phase:
+
+1. Build it on macOS, with tests, following its brief.
+2. All local checks pass; commit in small steps; push; CI green on both jobs.
+3. Mark it Done in the status table and write `docs/reports/phase-N.md`
+   (what was built, checks run, CI run link, decisions beyond the brief,
+   anything deferred to `windows-pass.md`).
+4. Append that phase's hand checks to `docs/reviews/mac-checklist.md`.
+
+Stop and report to the owner if a phase cannot get CI green, needs a decision
+the brief does not cover that would be hard to undo, or needs a new dependency
+not listed in this file. **Stop after Phase 7.** Phase 8 needs the owner's Apple
+Developer account and a final review.
 
 ## Mac-first (owner decision, 2026-12-05)
 
@@ -148,7 +164,7 @@ docs/phases/         one brief per phase
 | 0 | Setup and CI | Done — CI green; Windows 11 check moved to windows-pass.md |
 | 1 | Store and sync | Done |
 | 2 | Core editor | Done (including 2.1 follow-ups) |
-| 3 | Glass and settings | Done |
+| 3 | Glass and settings | Done — reviewed, see docs/reviews/phase-3-review.md |
 | 4 | Float on Top | Not started |
 | 5 | Sticky windows | Not started |
 | 6 | System features | Not started |
