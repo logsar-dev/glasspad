@@ -7,54 +7,13 @@
   border: 1px solid var(--border-subtle);
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.button {
-  padding: 5px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--text-primary);
-  background-color: var(--surface-tint-control);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.button:hover {
-  background-color: var(--surface-tint-control-hover);
-}
-
-.button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.undoButton {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.deleteButton {
-  color: var(--text-error);
-}
-
 .errorBanner {
   padding: 6px 12px;
   font-size: 12px;
   color: var(--text-error);
   background-color: rgba(255, 95, 87, 0.14);
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .workspace {
@@ -63,158 +22,56 @@
   display: flex;
 }
 
-.sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-right: 1px solid var(--border-subtle);
-  min-height: 0;
-}
-
-.searchInput {
-  width: 100%;
-  padding: 6px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--text-primary);
-  background-color: var(--surface-tint-control);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-}
-
-.searchInput:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.filters {
-  display: flex;
-  gap: 4px;
-}
-
-.filterButton {
-  flex: 1;
-  padding: 4px 6px;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.filterButton:hover {
-  background-color: var(--surface-tint-control);
-}
-
-.filterActive {
-  color: var(--text-primary);
-  background-color: var(--surface-tint-control);
-  border-color: var(--border-subtle);
-}
-
-.noteList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.emptyList {
-  padding: 12px 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.noteItem {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  text-align: left;
-  font-family: inherit;
-  color: var(--text-primary);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.noteItem:hover {
-  background-color: var(--surface-tint-control);
-}
-
-.noteItemActive {
-  background-color: var(--surface-tint-elevated);
-  border-color: var(--border-strong);
-}
-
-.noteTitle {
-  width: 100%;
-  font-size: 13px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.noteMeta {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.editorPane {
+.editorArea {
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 14px;
-  gap: 10px;
 }
 
-.noteActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.textarea {
-  flex: 1;
-  width: 100%;
-  resize: none;
-  padding: 12px;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-primary);
-  background-color: var(--surface-tint-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-}
-
-.textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.emptyEditor {
+.emptyState {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+
+.emptyHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.emptyCopy {
+  margin: 0;
   font-size: 13px;
   color: var(--text-secondary);
-  text-align: center;
+}
+
+.primaryButton {
+  margin-top: 8px;
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background-color: var(--surface-tint-control);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.primaryButton:hover {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.primaryButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

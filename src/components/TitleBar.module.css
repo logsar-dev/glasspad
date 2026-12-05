@@ -14,6 +14,22 @@
   padding-right: 0;
 }
 
+.leftGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 96px;
+}
+
+.rightGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 96px;
+  height: 100%;
+}
+
 .title {
   font-size: 13px;
   font-weight: 500;
@@ -21,15 +37,43 @@
   color: var(--text-secondary);
 }
 
+.saveStatus {
+  font-size: 11px;
+  color: var(--text-secondary);
+  opacity: 0.8;
+  padding-right: 4px;
+}
+
+.iconButton {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.iconButton:hover {
+  background-color: var(--surface-tint-control-hover);
+  color: var(--text-primary);
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .macControls {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 44px;
-}
-
-.macSpacer {
-  width: 44px;
 }
 
 .macButton {
