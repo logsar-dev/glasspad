@@ -33,6 +33,16 @@ Do ONLY this phase. Keep the Phase 0 glass as is; theme and settings come in Pha
    Backspace with a note selected in the list = delete (with undo).
 9. A new install starts with one welcome note explaining the basics.
 
+10. Phase 1 review follow-ups (see `docs/reviews/phase-1-review.md`):
+    - Make every store command `async` so database work runs off the UI thread.
+    - `list_notes` / `search_notes` return list items with a 160-char `preview`
+      instead of full bodies; open notes load their body with `get_note`.
+    - The editor keeps its own unsaved text when a `note:changed` event arrives
+      for the note it is editing; last save wins across windows.
+    - `derive_title` strips leading Markdown markers (`#`, `>`, `-`, `*`, `[ ]`).
+    - If the database cannot open, show a native error dialog (file path,
+      "Open backups folder") before exiting.
+
 ## Tests
 
 - Vitest: tab open/close/reorder, filter logic, autosave timing (fake timers),

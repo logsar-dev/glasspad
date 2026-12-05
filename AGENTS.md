@@ -14,7 +14,7 @@ copied below.
 
 ## Current phase
 
-**Phase 1 — Store and sync.** Brief: `docs/phases/phase-1.md`.
+**Phase 2 — Core editor.** Brief: `docs/phases/phase-2.md`.
 
 Briefs for every phase are in `docs/phases/phase-0.md` to `phase-8.md`. Work only
 on the current phase; later briefs are for context. Do not start the next phase
@@ -134,7 +134,7 @@ docs/phases/         one brief per phase
 | --- | --- | --- |
 | 0 | Setup and CI | Done — CI green; Windows 11 visual check pending (before Phase 3) |
 | 1 | Store and sync | Done |
-| 2 | Core editor | Not started |
+| 2 | Core editor | In progress |
 | 3 | Glass and settings | Not started |
 | 4 | Float on Top | Not started |
 | 5 | Sticky windows | Not started |
