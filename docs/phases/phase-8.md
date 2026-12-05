@@ -1,4 +1,7 @@
-# Phase 8 — Hardening and 1.0 release
+# Phase 8 — Hardening and macOS 1.0 release
+
+Mac-first: this phase ships macOS only. Windows signing, installer QA and the
+Windows release move to `windows-pass.md`; keep the Windows CI build green.
 
 Goal: signed installers that update themselves. Read `AGENTS.md` first. Phase 7 must be done.
 

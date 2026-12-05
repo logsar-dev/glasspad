@@ -14,7 +14,21 @@ copied below.
 
 ## Current phase
 
-**Phase 2.1 — Core editor follow-ups.** Brief: `docs/phases/phase-2.md`, step 11. Phase 3 starts only after the owner's Windows 11 check.
+**Phase 2.1 — Core editor follow-ups.** Brief: `docs/phases/phase-2.md`, step 11.
+After 2.1, continue with Phase 3 (no Windows 11 check needed first; see Mac-first below).
+
+## Mac-first (owner decision, 2026-12-05)
+
+Finish and ship the macOS app first; Windows comes in a later pass.
+
+- Build and test every feature on macOS. Only macOS behaviour must be verified by hand.
+- Keep the Windows code compiling and keep CI green on `windows-latest`. Write
+  Windows code paths when a phase needs them, but do not block on testing them.
+- Windows-only work is collected in `docs/phases/windows-pass.md` (glass check on
+  Windows 11, Acrylic drag workaround tuning, Windows code signing, Windows
+  installer QA). Add any Windows item you defer to that file.
+- Phase 8 ships macOS 1.0 (signed and notarized `.dmg`, updater). Windows 1.0 ships
+  after the Windows pass.
 
 Briefs for every phase are in `docs/phases/phase-0.md` to `phase-8.md`. Work only
 on the current phase; later briefs are for context. Do not start the next phase
@@ -132,7 +146,7 @@ docs/phases/         one brief per phase
 
 | Phase | Name | Status |
 | --- | --- | --- |
-| 0 | Setup and CI | Done — CI green; Windows 11 visual check pending (before Phase 3) |
+| 0 | Setup and CI | Done — CI green; Windows 11 check moved to windows-pass.md |
 | 1 | Store and sync | Done |
 | 2 | Core editor | Done; 2.1 follow-ups in progress — see docs/reviews/phase-2-review.md |
 | 3 | Glass and settings | Not started |
