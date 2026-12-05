@@ -277,3 +277,65 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+.swatchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatchButton {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 2px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swatchButtonActive {
+  border-color: var(--accent);
+}
+
+.swatchCircle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+.fileButtonGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.fileButton {
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background-color: var(--surface-tint-control);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+}
+
+.fileButton:hover:not(:disabled) {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.fileButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fileButtonWide {
+  grid-column: 1 / -1;
+}

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { classifyDroppedPaths } from "../backdrops";
+import { BackdropLayer } from "../backdrops/BackdropLayer";
 import { detectIsMacOS } from "../components/platform";
 import { SettingsPopover } from "../components/SettingsPopover";
 import { TitleBar } from "../components/TitleBar";
@@ -19,6 +22,8 @@ import {
   WORKSPACE_KEY_MAIN_WINDOW,
   type NoteEventPayload,
   type WorkspaceEventPayload,
+  type WorkspaceImportMode,
+  type WorkspaceInspection,
 } from "../state";
 import { FloatingPane } from "./FloatingPane";
 import { matchShortcut, primaryModifierLabel } from "./shortcuts";
@@ -73,6 +78,11 @@ export function App() {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFloating, setIsFloating] = useState(false);
   const [floatError, setFloatError] = useState<string | null>(null);
+  const [backdropImageUrl, setBackdropImageUrl] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [pendingWorkspaceImport, setPendingWorkspaceImport] =
+    useState<WorkspaceInspection | null>(null);
+  const [infoToast, setInfoToast] = useState<string | null>(null);
 
   const flushEditorRef = useRef<(() => Promise<void>) | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -316,6 +326,239 @@ export function App() {
     [saveNoteBody],
   );
 
+  // Load reference backdrop image data URL whenever its saved filename changes.
+  useEffect(() => {
+    const filename = settings.backdrop.imageFilename;
+    if (!filename) {
+      return;
+    }
+    let cancelled = false;
+    void storeApi
+      .readBackdropImage(filename)
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setBackdropImageUrl(dataUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBackdropImageUrl(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.backdrop.imageFilename]);
+
+  const handleChooseBackdropImage = useCallback(async () => {
+    setFloatError(null);
+    try {
+      const info = await storeApi.pickBackdropImageDialog();
+      if (!info) {
+        return;
+      }
+      setBackdropImageUrl(info.dataUrl);
+      await updateSettings({
+        backdrop: {
+          ...useSettingsStore.getState().settings.backdrop,
+          kind: "image",
+          imageFilename: info.filename,
+        },
+      });
+      setInfoToast("Reference backdrop updated");
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [updateSettings]);
+
+  const handleExportNote = useCallback(
+    async (id: string, format: "md" | "txt") => {
+      setFloatError(null);
+      await flushEditor();
+      try {
+        const savedPath = await storeApi.exportNoteDialog(id, format);
+        if (savedPath) {
+          setInfoToast(`Exported note (.${format})`);
+        }
+      } catch (err) {
+        setFloatError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [flushEditor],
+  );
+
+  const handleExportAllNotes = useCallback(async () => {
+    setFloatError(null);
+    await flushEditor();
+    try {
+      const count = await storeApi.exportAllNotesDialog();
+      if (count !== null) {
+        setInfoToast(
+          `Exported ${count} ${count === 1 ? "note" : "notes"} to folder`,
+        );
+      }
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [flushEditor]);
+
+  const handleExportWorkspace = useCallback(async () => {
+    setFloatError(null);
+    await flushEditor();
+    try {
+      const savedPath = await storeApi.exportWorkspaceDialog();
+      if (savedPath) {
+        setInfoToast("Exported workspace (.json)");
+      }
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [flushEditor]);
+
+  const handleIncomingFilePaths = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0) {
+        return;
+      }
+      setFloatError(null);
+      await flushEditor();
+
+      const classified = classifyDroppedPaths(paths);
+      if (classified.unsupportedPaths.length > 0) {
+        setFloatError(
+          "Unsupported file format. Drop .md, .txt, .json, or PNG/JPG/WebP images (up to 10 MB).",
+        );
+        return;
+      }
+
+      try {
+        const firstImage = classified.imagePaths[0];
+        if (firstImage !== undefined) {
+          const info = await storeApi.importBackdropImage(firstImage);
+          setBackdropImageUrl(info.dataUrl);
+          await updateSettings({
+            backdrop: {
+              ...useSettingsStore.getState().settings.backdrop,
+              kind: "image",
+              imageFilename: info.filename,
+            },
+          });
+          setInfoToast("Reference backdrop updated");
+        }
+
+        if (classified.notePaths.length > 0) {
+          const summary = await storeApi.importNoteFiles(classified.notePaths);
+          await hydrateNotes();
+          const firstImportedId = summary.noteIds[0];
+          if (firstImportedId !== undefined) {
+            await openNoteInTab(firstImportedId);
+          }
+          setInfoToast(
+            `Imported ${summary.importedNotes} ${
+              summary.importedNotes === 1 ? "note" : "notes"
+            }`,
+          );
+        }
+
+        const firstWorkspace = classified.workspacePaths[0];
+        if (firstWorkspace !== undefined) {
+          const inspection =
+            await storeApi.inspectWorkspaceImport(firstWorkspace);
+          setPendingWorkspaceImport(inspection);
+        }
+      } catch (err) {
+        setFloatError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [flushEditor, hydrateNotes, openNoteInTab, updateSettings],
+  );
+
+  const handlePickImportFiles = useCallback(async () => {
+    setFloatError(null);
+    try {
+      const paths = await storeApi.pickImportFilesDialog();
+      if (paths.length > 0) {
+        await handleIncomingFilePaths(paths);
+      }
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [handleIncomingFilePaths]);
+
+  const handleConfirmWorkspaceImport = useCallback(
+    async (mode: WorkspaceImportMode) => {
+      if (!pendingWorkspaceImport) {
+        return;
+      }
+      const targetPath = pendingWorkspaceImport.path;
+      setPendingWorkspaceImport(null);
+      setFloatError(null);
+      await flushEditor();
+      try {
+        const summary = await storeApi.importWorkspaceJson(targetPath, mode);
+        await hydrateSettings();
+        await hydrateNotes();
+        const parts = [
+          `${summary.importedNotes} ${
+            summary.importedNotes === 1 ? "note" : "notes"
+          }`,
+        ];
+        if (summary.importedStickies > 0) {
+          parts.push(
+            `${summary.importedStickies} ${
+              summary.importedStickies === 1 ? "sticky" : "stickies"
+            }`,
+          );
+        }
+        const suffix =
+          summary.skippedNotes > 0 ? ` (${summary.skippedNotes} skipped)` : "";
+        setInfoToast(
+          `${mode === "replace" ? "Restored" : "Merged"} ${parts.join(", ")}${suffix}`,
+        );
+      } catch (err) {
+        setFloatError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [flushEditor, hydrateNotes, hydrateSettings, pendingWorkspaceImport],
+  );
+
+  // Listen for native file drag-and-drop onto the main window.
+  useEffect(() => {
+    let disposed = false;
+    let unlistenDrop: (() => void) | null = null;
+    void (async () => {
+      try {
+        const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+          if (disposed) {
+            return;
+          }
+          if (event.payload.type === "enter" || event.payload.type === "over") {
+            setIsDraggingFiles(true);
+          } else if (event.payload.type === "leave") {
+            setIsDraggingFiles(false);
+          } else if (event.payload.type === "drop") {
+            setIsDraggingFiles(false);
+            void handleIncomingFilePaths(event.payload.paths);
+          }
+        });
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenDrop = unlisten;
+        }
+      } catch {
+        // Ignore outside Tauri runtime.
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      if (unlistenDrop) {
+        unlistenDrop();
+      }
+    };
+  }, [handleIncomingFilePaths]);
+
   const handleToggleFloat = useCallback(async () => {
     setFloatError(null);
     await flushEditor();
@@ -527,6 +770,9 @@ export function App() {
           onPopOutSticky={(id) => {
             void handlePopOutSticky(id);
           }}
+          onExportNote={(id) => {
+            void handleExportNote(id, "md");
+          }}
           onDeleteNote={(id) => {
             void handleDeleteNote(id);
           }}
@@ -604,6 +850,9 @@ export function App() {
     </>
   );
 
+  const effectiveBackdropImageUrl =
+    settings.backdrop.imageFilename !== null ? backdropImageUrl : null;
+
   return (
     <div
       className={`${styles.shell} ${
@@ -612,52 +861,137 @@ export function App() {
         isFloating ? styles.shellCompactFloat : ""
       }`}
     >
-      <TitleBar
-        saveStatus={activeTabId !== null ? saveStatus : "idle"}
-        sidebarCollapsed={sidebarCollapsed}
-        isMaximized={isMaximized}
-        isFloating={isFloating}
-        settingsOpen={settingsOpen}
-        settingsButtonRef={settingsButtonRef}
-        onToggleSidebar={toggleSidebar}
-        onToggleFloat={() => {
-          void handleToggleFloat();
-        }}
-        onStickiesOnly={() => {
-          void handleStickiesOnly();
-        }}
-        onToggleSettings={() => {
-          setSettingsOpen((open) => !open);
-        }}
-        onMaximizeChange={setIsMaximized}
-        onBeforeClose={flushEditor}
+      <BackdropLayer
+        backdrop={settings.backdrop}
+        imageDataUrl={effectiveBackdropImageUrl}
       />
+      <div className={styles.shellTint} aria-hidden="true" />
 
-      {error !== null && (
-        <div className={styles.errorBanner} role="alert">
-          {error}
+      <div className={styles.shellForeground}>
+        <TitleBar
+          saveStatus={activeTabId !== null ? saveStatus : "idle"}
+          sidebarCollapsed={sidebarCollapsed}
+          isMaximized={isMaximized}
+          isFloating={isFloating}
+          settingsOpen={settingsOpen}
+          settingsButtonRef={settingsButtonRef}
+          onToggleSidebar={toggleSidebar}
+          onToggleFloat={() => {
+            void handleToggleFloat();
+          }}
+          onStickiesOnly={() => {
+            void handleStickiesOnly();
+          }}
+          onToggleSettings={() => {
+            setSettingsOpen((open) => !open);
+          }}
+          onMaximizeChange={setIsMaximized}
+          onBeforeClose={flushEditor}
+        />
+
+        {error !== null && (
+          <div className={styles.errorBanner} role="alert">
+            {error}
+          </div>
+        )}
+
+        {isFloatingLayout ? (
+          <FloatingPane
+            paneRect={settings.paneRect}
+            onPaneRectChange={(paneRect) => {
+              void updateSettings({ paneRect });
+            }}
+          >
+            {workspaceContent}
+          </FloatingPane>
+        ) : (
+          <div className={styles.workspace}>{workspaceContent}</div>
+        )}
+      </div>
+
+      {isDraggingFiles && (
+        <div className={styles.dropOverlay} aria-live="polite">
+          <span className={styles.dropTitle}>Drop to import</span>
+          <span className={styles.dropSubtitle}>
+            .md / .txt notes, .json workspace, or PNG / JPG / WebP backdrop
+          </span>
         </div>
       )}
 
-      {isFloatingLayout ? (
-        <FloatingPane
-          paneRect={settings.paneRect}
-          onPaneRectChange={(paneRect) => {
-            void updateSettings({ paneRect });
-          }}
+      {pendingWorkspaceImport !== null && (
+        <div
+          className={styles.modalScrim}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Import Glass Notes workspace"
         >
-          {workspaceContent}
-        </FloatingPane>
-      ) : (
-        <div className={styles.workspace}>{workspaceContent}</div>
+          <div className={styles.modalCard}>
+            <h3 className={styles.modalTitle}>Import Glass Notes workspace</h3>
+            <p className={styles.modalCopy}>
+              Found {pendingWorkspaceImport.noteCount}{" "}
+              {pendingWorkspaceImport.noteCount === 1 ? "note" : "notes"} and{" "}
+              {pendingWorkspaceImport.stickyCount}{" "}
+              {pendingWorkspaceImport.stickyCount === 1 ? "sticky" : "stickies"}
+              . Choose <strong>Merge</strong> to skip existing IDs, or{" "}
+              <strong>Replace everything</strong> (creates a backup first).
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.modalButton}
+                onClick={() => {
+                  setPendingWorkspaceImport(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`${styles.modalButton} ${styles.modalButtonDanger}`}
+                onClick={() => {
+                  void handleConfirmWorkspaceImport("replace");
+                }}
+              >
+                Replace everything
+              </button>
+              <button
+                type="button"
+                className={`${styles.modalButton} ${styles.modalButtonPrimary}`}
+                onClick={() => {
+                  void handleConfirmWorkspaceImport("merge");
+                }}
+              >
+                Merge
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {settingsOpen && (
         <SettingsPopover
           settings={settings}
+          hasActiveNote={activeTabId !== null}
           anchorRef={settingsButtonRef}
           onUpdate={(patch) => {
             void updateSettings(patch);
+          }}
+          onChooseBackdropImage={() => {
+            void handleChooseBackdropImage();
+          }}
+          onExportCurrentNote={(format) => {
+            if (activeTabId !== null) {
+              void handleExportNote(activeTabId, format);
+            }
+          }}
+          onExportAllNotes={() => {
+            void handleExportAllNotes();
+          }}
+          onExportWorkspace={() => {
+            void handleExportWorkspace();
+          }}
+          onImportFiles={() => {
+            void handlePickImportFiles();
           }}
           onResetDefaults={() => {
             void resetSettings();
@@ -668,7 +1002,7 @@ export function App() {
         />
       )}
 
-      {deletedToast !== null && (
+      {deletedToast !== null ? (
         <Toast
           key={deletedToast.noteId}
           message="Note deleted"
@@ -678,7 +1012,15 @@ export function App() {
           }}
           onDismiss={dismissToast}
         />
-      )}
+      ) : infoToast !== null ? (
+        <Toast
+          key={infoToast}
+          message={infoToast}
+          onDismiss={() => {
+            setInfoToast(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

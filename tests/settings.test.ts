@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BACKDROP_SETTINGS } from "../src/backdrops";
 import {
   clampPaneRect,
   clampSurfaceOpacity,
@@ -110,6 +111,7 @@ describe("settings defaults and clamping", () => {
       hideDockIcon: false,
       hideFromScreenSharing: false,
       hotkeys: DEFAULT_HOTKEYS,
+      backdrop: DEFAULT_BACKDROP_SETTINGS,
     });
 
     expect(

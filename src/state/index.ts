@@ -65,9 +65,12 @@ export {
   WORKSPACE_KEY_SIDEBAR,
   WORKSPACE_KEY_STICKIES_ONLY,
   WORKSPACE_KEY_TABS,
+  type BackdropImageInfo,
   type DeletedToastState,
   type HotkeyConfig,
   type HotkeyStatus,
+  type ImportNotesSummary,
+  type ImportWorkspaceSummary,
   type MainWindowState,
   type Note,
   type NoteEventPayload,
@@ -82,5 +85,7 @@ export {
   type TabsWorkspaceState,
   type WindowRect,
   type WorkspaceEventPayload,
+  type WorkspaceImportMode,
+  type WorkspaceInspection,
 } from "./types";
 export { applyWorkspaceEntry, useWorkspaceStore } from "./workspaceStore";

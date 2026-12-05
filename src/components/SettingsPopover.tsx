@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
+  MAX_BACKDROP_DIM,
+  MIN_BACKDROP_DIM,
+  MINIMAL_COLORS,
+  STUDIO_BACKDROPS,
+  type BackdropFit,
+  type BackdropKind,
+} from "../backdrops";
+import {
   formatHotkeyForDisplay,
   MAX_SURFACE_OPACITY,
   MAX_TEXT_SIZE,
@@ -26,18 +34,44 @@ const LAYOUT_OPTIONS: readonly { value: LayoutMode; label: string }[] = [
   { value: "floating", label: "Floating Pane" },
 ];
 
+const BACKDROP_KIND_OPTIONS: readonly { value: BackdropKind; label: string }[] =
+  [
+    { value: "none", label: "None" },
+    { value: "studio", label: "Studio" },
+    { value: "grid", label: "Grid" },
+    { value: "minimal", label: "Minimal" },
+    { value: "image", label: "Image" },
+  ];
+
+const BACKDROP_FIT_OPTIONS: readonly { value: BackdropFit; label: string }[] = [
+  { value: "cover", label: "Cover" },
+  { value: "contain", label: "Contain" },
+];
+
 export interface SettingsPopoverProps {
   settings: AppSettings;
+  hasActiveNote: boolean;
   anchorRef: RefObject<HTMLButtonElement | null>;
   onUpdate: (patch: Partial<AppSettings>) => void;
+  onChooseBackdropImage: () => void;
+  onExportCurrentNote: (format: "md" | "txt") => void;
+  onExportAllNotes: () => void;
+  onExportWorkspace: () => void;
+  onImportFiles: () => void;
   onResetDefaults: () => void;
   onClose: () => void;
 }
 
 export function SettingsPopover({
   settings,
+  hasActiveNote,
   anchorRef,
   onUpdate,
+  onChooseBackdropImage,
+  onExportCurrentNote,
+  onExportAllNotes,
+  onExportWorkspace,
+  onImportFiles,
   onResetDefaults,
   onClose,
 }: SettingsPopoverProps) {
@@ -290,6 +324,227 @@ export function SettingsPopover({
         >
           <span className={styles.switchThumb} />
         </button>
+      </div>
+
+      <div className={styles.divider} role="separator" />
+
+      <div className={styles.section}>
+        <span className={styles.sectionHeading}>Backdrop (main window)</span>
+
+        <div
+          className={styles.segmented}
+          role="radiogroup"
+          aria-label="Backdrop style"
+        >
+          {BACKDROP_KIND_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={settings.backdrop.kind === option.value}
+              className={`${styles.segmentButton} ${
+                settings.backdrop.kind === option.value
+                  ? styles.segmentActive
+                  : ""
+              }`}
+              onClick={() => {
+                onUpdate({
+                  backdrop: { ...settings.backdrop, kind: option.value },
+                });
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {settings.backdrop.kind === "studio" && (
+          <div
+            className={styles.segmented}
+            role="radiogroup"
+            aria-label="Studio preset"
+          >
+            {STUDIO_BACKDROPS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={settings.backdrop.studioId === preset.id}
+                className={`${styles.segmentButton} ${
+                  settings.backdrop.studioId === preset.id
+                    ? styles.segmentActive
+                    : ""
+                }`}
+                onClick={() => {
+                  onUpdate({
+                    backdrop: { ...settings.backdrop, studioId: preset.id },
+                  });
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {settings.backdrop.kind === "minimal" && (
+          <div
+            className={styles.swatchRow}
+            role="radiogroup"
+            aria-label="Minimal backdrop color"
+          >
+            {MINIMAL_COLORS.map((swatch) => {
+              const active = settings.backdrop.minimalColor === swatch.value;
+              return (
+                <button
+                  key={swatch.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={swatch.label}
+                  title={swatch.label}
+                  className={`${styles.swatchButton} ${
+                    active ? styles.swatchButtonActive : ""
+                  }`}
+                  onClick={() => {
+                    onUpdate({
+                      backdrop: {
+                        ...settings.backdrop,
+                        minimalColor: swatch.value,
+                      },
+                    });
+                  }}
+                >
+                  <span
+                    className={styles.swatchCircle}
+                    style={{ backgroundColor: swatch.value }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {settings.backdrop.kind === "image" && (
+          <>
+            <button
+              type="button"
+              className={styles.fileButton}
+              onClick={onChooseBackdropImage}
+            >
+              {settings.backdrop.imageFilename
+                ? "Change reference image..."
+                : "Choose PNG / JPG / WebP..."}
+            </button>
+
+            <div
+              className={styles.segmented}
+              role="radiogroup"
+              aria-label="Backdrop image fit"
+            >
+              {BACKDROP_FIT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.backdrop.fit === option.value}
+                  className={`${styles.segmentButton} ${
+                    settings.backdrop.fit === option.value
+                      ? styles.segmentActive
+                      : ""
+                  }`}
+                  onClick={() => {
+                    onUpdate({
+                      backdrop: { ...settings.backdrop, fit: option.value },
+                    });
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {(settings.backdrop.kind === "image" ||
+          settings.backdrop.kind === "studio") && (
+          <div className={styles.section}>
+            <div className={styles.labelRow}>
+              <label className={styles.label} htmlFor="backdrop-dim-slider">
+                Backdrop Dim
+              </label>
+              <span className={styles.valueReadout}>
+                {settings.backdrop.dim}%
+              </span>
+            </div>
+            <input
+              id="backdrop-dim-slider"
+              type="range"
+              className={styles.slider}
+              min={MIN_BACKDROP_DIM}
+              max={MAX_BACKDROP_DIM}
+              step={1}
+              value={settings.backdrop.dim}
+              onChange={(event) => {
+                onUpdate({
+                  backdrop: {
+                    ...settings.backdrop,
+                    dim: Number(event.target.value),
+                  },
+                });
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className={styles.divider} role="separator" />
+
+      <div className={styles.section}>
+        <span className={styles.sectionHeading}>Import &amp; Export</span>
+        <div className={styles.fileButtonGrid}>
+          <button
+            type="button"
+            className={styles.fileButton}
+            disabled={!hasActiveNote}
+            onClick={() => {
+              onExportCurrentNote("md");
+            }}
+          >
+            Export note (.md)
+          </button>
+          <button
+            type="button"
+            className={styles.fileButton}
+            disabled={!hasActiveNote}
+            onClick={() => {
+              onExportCurrentNote("txt");
+            }}
+          >
+            Export note (.txt)
+          </button>
+          <button
+            type="button"
+            className={styles.fileButton}
+            onClick={onExportAllNotes}
+          >
+            All notes (.md)
+          </button>
+          <button
+            type="button"
+            className={styles.fileButton}
+            onClick={onExportWorkspace}
+          >
+            Workspace (.json)
+          </button>
+          <button
+            type="button"
+            className={`${styles.fileButton} ${styles.fileButtonWide}`}
+            onClick={onImportFiles}
+          >
+            Import .md, .txt, or .json...
+          </button>
+        </div>
       </div>
 
       <div className={styles.divider} role="separator" />

@@ -1,14 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
 import type {
+  BackdropImageInfo,
   HotkeyConfig,
   HotkeyStatus,
+  ImportNotesSummary,
+  ImportWorkspaceSummary,
   MainWindowState,
   Note,
   NoteFilter,
   NoteListItem,
   StickyPatch,
   StickyRecord,
+  WorkspaceImportMode,
+  WorkspaceInspection,
 } from "./types";
 
 export async function listNotes(
@@ -132,4 +137,59 @@ export async function getAutostart(): Promise<boolean> {
 
 export async function setAutostart(enabled: boolean): Promise<boolean> {
   return invoke<boolean>("set_autostart", { enabled });
+}
+
+export async function exportNoteDialog(
+  noteId: string,
+  format: "md" | "txt",
+): Promise<string | null> {
+  return invoke<string | null>("export_note_dialog", { noteId, format });
+}
+
+export async function exportAllNotesDialog(): Promise<number | null> {
+  return invoke<number | null>("export_all_notes_dialog");
+}
+
+export async function exportWorkspaceDialog(): Promise<string | null> {
+  return invoke<string | null>("export_workspace_dialog");
+}
+
+export async function pickImportFilesDialog(): Promise<string[]> {
+  return invoke<string[]>("pick_import_files_dialog");
+}
+
+export async function importNoteFiles(
+  paths: string[],
+): Promise<ImportNotesSummary> {
+  return invoke<ImportNotesSummary>("import_note_files", { paths });
+}
+
+export async function inspectWorkspaceImport(
+  path: string,
+): Promise<WorkspaceInspection> {
+  return invoke<WorkspaceInspection>("inspect_workspace_import", { path });
+}
+
+export async function importWorkspaceJson(
+  path: string,
+  mode: WorkspaceImportMode,
+): Promise<ImportWorkspaceSummary> {
+  return invoke<ImportWorkspaceSummary>("import_workspace_json", {
+    path,
+    mode,
+  });
+}
+
+export async function pickBackdropImageDialog(): Promise<BackdropImageInfo | null> {
+  return invoke<BackdropImageInfo | null>("pick_backdrop_image_dialog");
+}
+
+export async function importBackdropImage(
+  path: string,
+): Promise<BackdropImageInfo> {
+  return invoke<BackdropImageInfo>("import_backdrop_image", { path });
+}
+
+export async function readBackdropImage(filename: string): Promise<string> {
+  return invoke<string>("read_backdrop_image", { filename });
 }

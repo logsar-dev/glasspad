@@ -80,6 +80,32 @@ export interface HotkeyStatus {
   errors: string[];
 }
 
+export type WorkspaceImportMode = "merge" | "replace";
+
+export interface WorkspaceInspection {
+  path: string;
+  noteCount: number;
+  stickyCount: number;
+  exportedAt: string;
+}
+
+export interface ImportNotesSummary {
+  importedNotes: number;
+  noteIds: string[];
+}
+
+export interface ImportWorkspaceSummary {
+  mode: WorkspaceImportMode;
+  importedNotes: number;
+  skippedNotes: number;
+  importedStickies: number;
+}
+
+export interface BackdropImageInfo {
+  filename: string;
+  dataUrl: string;
+}
+
 export interface StickyEventPayload {
   noteId: string;
 }

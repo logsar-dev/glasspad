@@ -1,4 +1,9 @@
 import { create } from "zustand";
+import {
+  DEFAULT_BACKDROP_SETTINGS,
+  normalizeBackdropSettings,
+  type BackdropSettings,
+} from "../backdrops";
 import { isGlassStrength, type GlassStrength } from "../theme/tokens";
 import * as api from "./api";
 import type { HotkeyConfig } from "./types";
@@ -54,6 +59,7 @@ export interface AppSettings {
   hideDockIcon: boolean;
   hideFromScreenSharing: boolean;
   hotkeys: HotkeyConfig;
+  backdrop: BackdropSettings;
 }
 
 export const DEFAULT_PANE_RECT: PaneRect = {
@@ -74,6 +80,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hideDockIcon: false,
   hideFromScreenSharing: false,
   hotkeys: DEFAULT_HOTKEYS,
+  backdrop: DEFAULT_BACKDROP_SETTINGS,
 };
 
 export function formatHotkeyForDisplay(
@@ -278,6 +285,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
       ...DEFAULT_SETTINGS,
       paneRect: { ...DEFAULT_PANE_RECT },
       hotkeys: { ...DEFAULT_HOTKEYS },
+      backdrop: { ...DEFAULT_BACKDROP_SETTINGS },
     };
   }
 
@@ -332,6 +340,8 @@ export function normalizeSettings(raw: unknown): AppSettings {
         : DEFAULT_HOTKEYS.toggleStickies,
   };
 
+  const backdrop = normalizeBackdropSettings(obj.backdrop);
+
   return {
     theme,
     surfaceOpacity,
@@ -343,6 +353,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     hideDockIcon,
     hideFromScreenSharing,
     hotkeys,
+    backdrop,
   };
 }
 
@@ -408,6 +419,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     ...DEFAULT_SETTINGS,
     paneRect: { ...DEFAULT_PANE_RECT },
     hotkeys: { ...DEFAULT_HOTKEYS },
+    backdrop: { ...DEFAULT_BACKDROP_SETTINGS },
   },
   hydrated: false,
   error: null,
@@ -457,6 +469,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       ...DEFAULT_SETTINGS,
       paneRect: { ...DEFAULT_PANE_RECT },
       hotkeys: { ...DEFAULT_HOTKEYS },
+      backdrop: { ...DEFAULT_BACKDROP_SETTINGS },
     };
     applySettingsToDocument(next);
     applyNativeGlass(next.glassStrength);
