@@ -5,6 +5,7 @@ pub mod migrations;
 pub mod search;
 pub mod stickies;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -459,6 +460,280 @@ impl Store {
     pub fn delete_sticky(&self, note_id: &str) -> Result<(), String> {
         let conn = self.lock_conn()?;
         stickies::delete_sticky(&conn, note_id)
+    }
+
+    pub fn app_data_dir(&self) -> Option<&Path> {
+        self.app_data_dir.as_deref()
+    }
+
+    /// Returns all active (non-deleted) notes with full bodies for export.
+    pub fn list_all_active_notes(&self) -> Result<Vec<Note>, String> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at
+                 FROM notes
+                 WHERE deleted_at IS NULL
+                 ORDER BY created_at ASC, id ASC",
+            )
+            .map_err(|err| format!("Failed to prepare export notes query: {err}"))?;
+
+        let rows = stmt
+            .query_map([], note_from_row)
+            .map_err(|err| format!("Failed to execute export notes query: {err}"))?;
+
+        let mut notes = Vec::new();
+        for row in rows {
+            notes.push(row.map_err(|err| format!("Failed to decode export note row: {err}"))?);
+        }
+        Ok(notes)
+    }
+
+    /// Returns all user workspace key/value pairs (excluding internal `schema_version`).
+    pub fn list_all_workspace_entries(&self) -> Result<BTreeMap<String, Value>, String> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT key, value FROM workspace WHERE key != ?1 ORDER BY key ASC")
+            .map_err(|err| format!("Failed to prepare export workspace query: {err}"))?;
+
+        let rows = stmt
+            .query_map([SCHEMA_VERSION_KEY], |row| {
+                let key: String = row.get(0)?;
+                let raw: String = row.get(1)?;
+                Ok((key, raw))
+            })
+            .map_err(|err| format!("Failed to execute export workspace query: {err}"))?;
+
+        let mut entries = BTreeMap::new();
+        for row in rows {
+            let (key, raw) = row.map_err(|err| format!("Failed to decode workspace row: {err}"))?;
+            let parsed: Value = serde_json::from_str(&raw)
+                .map_err(|err| format!("Failed to parse workspace key '{key}': {err}"))?;
+            entries.insert(key, parsed);
+        }
+        Ok(entries)
+    }
+
+    /// Merges an imported workspace snapshot into the existing store, skipping
+    /// notes and stickies whose IDs already exist and only filling missing
+    /// workspace keys.
+    pub fn merge_workspace_snapshot(
+        &self,
+        notes: &[Note],
+        stickies: &[StickyRecord],
+        workspace: &BTreeMap<String, Value>,
+    ) -> Result<(usize, usize, usize), String> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn
+            .transaction()
+            .map_err(|err| format!("Failed to start merge transaction: {err}"))?;
+
+        let mut imported_notes = 0usize;
+        let mut skipped_notes = 0usize;
+
+        for note in notes {
+            if note.deleted_at.is_some() {
+                skipped_notes += 1;
+                continue;
+            }
+            let exists: Option<i64> = tx
+                .query_row("SELECT 1 FROM notes WHERE id = ?1", [&note.id], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(|err| format!("Failed to check existing note '{}': {err}", note.id))?;
+            if exists.is_some() {
+                skipped_notes += 1;
+                continue;
+            }
+
+            let title = if note.title.trim().is_empty() {
+                derive_title(&note.body)
+            } else {
+                note.title.clone()
+            };
+            let has_tasks = detect_has_tasks(&note.body);
+            tx.execute(
+                "INSERT INTO notes (id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)",
+                params![
+                    note.id,
+                    title,
+                    note.body,
+                    i64::from(note.pinned),
+                    i64::from(has_tasks),
+                    note.created_at,
+                    note.updated_at,
+                ],
+            )
+            .map_err(|err| format!("Failed to import note '{}': {err}", note.id))?;
+            imported_notes += 1;
+        }
+
+        let mut imported_stickies = 0usize;
+        for sticky in stickies {
+            let note_exists: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+                    [&sticky.note_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|err| {
+                    format!(
+                        "Failed to check note for sticky '{}': {err}",
+                        sticky.note_id
+                    )
+                })?;
+            if note_exists.is_none() {
+                continue;
+            }
+
+            let sticky_exists: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM stickies WHERE note_id = ?1",
+                    [&sticky.note_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|err| {
+                    format!(
+                        "Failed to check existing sticky '{}': {err}",
+                        sticky.note_id
+                    )
+                })?;
+            if sticky_exists.is_some() {
+                continue;
+            }
+
+            stickies::upsert_sticky(&tx, sticky)?;
+            imported_stickies += 1;
+        }
+
+        for (key, value) in workspace {
+            if key.trim().is_empty() || key == SCHEMA_VERSION_KEY {
+                continue;
+            }
+            let exists: Option<i64> = tx
+                .query_row("SELECT 1 FROM workspace WHERE key = ?1", [key], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(|err| format!("Failed to check workspace key '{key}': {err}"))?;
+            if exists.is_none() {
+                let serialized = serde_json::to_string(value)
+                    .map_err(|err| format!("Failed to serialize workspace key '{key}': {err}"))?;
+                tx.execute(
+                    "INSERT INTO workspace (key, value) VALUES (?1, ?2)",
+                    params![key, serialized],
+                )
+                .map_err(|err| format!("Failed to insert workspace key '{key}': {err}"))?;
+            }
+        }
+
+        tx.commit()
+            .map_err(|err| format!("Failed to commit merge transaction: {err}"))?;
+
+        Ok((imported_notes, skipped_notes, imported_stickies))
+    }
+
+    /// Replaces all notes, stickies, and user workspace entries with an imported
+    /// snapshot. Creates a SQLite backup first (when backed by disk) and rebuilds
+    /// the FTS5 index cleanly inside the transaction.
+    pub fn replace_workspace_snapshot(
+        &self,
+        notes: &[Note],
+        stickies: &[StickyRecord],
+        workspace: &BTreeMap<String, Value>,
+    ) -> Result<(usize, usize), String> {
+        let mut conn = self.lock_conn()?;
+        if let Some(ref app_data_dir) = self.app_data_dir {
+            backups::create_timestamped_backup(&conn, app_data_dir, "pre-import", now_unix_ms())?;
+        }
+
+        let tx = conn
+            .transaction()
+            .map_err(|err| format!("Failed to start replace transaction: {err}"))?;
+
+        tx.execute("DELETE FROM stickies", [])
+            .map_err(|err| format!("Failed to clear stickies: {err}"))?;
+        tx.execute("DELETE FROM notes", [])
+            .map_err(|err| format!("Failed to clear notes: {err}"))?;
+        tx.execute(
+            "DELETE FROM workspace WHERE key != ?1",
+            [SCHEMA_VERSION_KEY],
+        )
+        .map_err(|err| format!("Failed to clear workspace entries: {err}"))?;
+
+        let mut imported_notes = 0usize;
+        for note in notes {
+            if note.deleted_at.is_some() {
+                continue;
+            }
+            let title = if note.title.trim().is_empty() {
+                derive_title(&note.body)
+            } else {
+                note.title.clone()
+            };
+            let has_tasks = detect_has_tasks(&note.body);
+            tx.execute(
+                "INSERT INTO notes (id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)",
+                params![
+                    note.id,
+                    title,
+                    note.body,
+                    i64::from(note.pinned),
+                    i64::from(has_tasks),
+                    note.created_at,
+                    note.updated_at,
+                ],
+            )
+            .map_err(|err| format!("Failed to restore note '{}': {err}", note.id))?;
+            imported_notes += 1;
+        }
+
+        let mut imported_stickies = 0usize;
+        for sticky in stickies {
+            let note_exists: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+                    [&sticky.note_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|err| {
+                    format!("Failed to verify sticky note '{}': {err}", sticky.note_id)
+                })?;
+            if note_exists.is_none() {
+                continue;
+            }
+            stickies::upsert_sticky(&tx, sticky)?;
+            imported_stickies += 1;
+        }
+
+        for (key, value) in workspace {
+            if key.trim().is_empty() || key == SCHEMA_VERSION_KEY {
+                continue;
+            }
+            let serialized = serde_json::to_string(value)
+                .map_err(|err| format!("Failed to serialize workspace key '{key}': {err}"))?;
+            tx.execute(
+                "INSERT INTO workspace (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, serialized],
+            )
+            .map_err(|err| format!("Failed to restore workspace key '{key}': {err}"))?;
+        }
+
+        // Ensure the contentless/external-content FTS5 index stays perfectly in sync.
+        tx.execute("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')", [])
+            .map_err(|err| format!("Failed to rebuild FTS5 index after import: {err}"))?;
+
+        tx.commit()
+            .map_err(|err| format!("Failed to commit replace transaction: {err}"))?;
+
+        Ok((imported_notes, imported_stickies))
     }
 }
 

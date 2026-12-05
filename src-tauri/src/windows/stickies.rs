@@ -757,6 +757,66 @@ pub fn restore_stickies_on_launch(app: &AppHandle, store: &Store) -> Result<(), 
     Ok(())
 }
 
+/// Closes open sticky windows whose notes are no longer in the `stickies` table
+/// (after Replace import) and opens any newly imported stickies.
+pub fn reconcile_stickies_after_import(
+    app: &AppHandle,
+    store: &Store,
+    close_removed: bool,
+) -> Result<(), String> {
+    let desired = store.list_stickies()?;
+    let desired_ids: std::collections::HashSet<&str> =
+        desired.iter().map(|s| s.note_id.as_str()).collect();
+
+    if close_removed {
+        let open_sticky_labels: Vec<(String, String)> = app
+            .webview_windows()
+            .keys()
+            .filter_map(|label| {
+                note_id_from_sticky_label(label).map(|note_id| (label.clone(), note_id.to_string()))
+            })
+            .collect();
+
+        for (label, note_id) in open_sticky_labels {
+            if !desired_ids.contains(note_id.as_str()) {
+                if let Some(win) = app.get_webview_window(&label) {
+                    let _ = win.destroy();
+                }
+            }
+        }
+    }
+
+    let (monitors, primary) = collect_monitors(app);
+    for saved in desired {
+        let label = sticky_label_for_note(&saved.note_id);
+        if app.get_webview_window(&label).is_some() {
+            events::emit_sticky_changed(app, &saved.note_id);
+            continue;
+        }
+        let Ok(Some(note)) = store.get_note(&saved.note_id) else {
+            continue;
+        };
+        if note.deleted_at.is_some() {
+            continue;
+        }
+        let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let adjusted = StickyRecord {
+            monitor: monitor_id,
+            x: Some(resolved_rect.x),
+            y: Some(resolved_rect.y),
+            w: Some(resolved_rect.w),
+            h: Some(resolved_rect.h),
+            ..saved.clone()
+        };
+        if adjusted != saved {
+            let _ = store.upsert_sticky(&adjusted);
+        }
+        let _ = spawn_sticky_window(app, store, &note.title, &adjusted, resolved_rect);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

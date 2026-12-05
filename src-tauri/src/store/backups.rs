@@ -26,6 +26,40 @@ pub fn run_daily_backup(conn: &Connection, app_data_dir: &Path) -> Result<Option
     run_backup_for_date(conn, &backups_dir, &date, MAX_BACKUPS_TO_KEEP)
 }
 
+/// Creates a dedicated point-in-time SQLite backup before destructive actions
+/// such as "Replace everything" workspace import.
+pub fn create_timestamped_backup(
+    src_conn: &Connection,
+    app_data_dir: &Path,
+    tag: &str,
+    unix_ms: i64,
+) -> Result<PathBuf, String> {
+    let backups_dir = app_data_dir.join(BACKUPS_DIR_NAME);
+    fs::create_dir_all(&backups_dir)
+        .map_err(|err| format!("Failed to create backups directory: {err}"))?;
+
+    let target_path = backups_dir.join(format!("{BACKUP_PREFIX}{tag}-{unix_ms}{BACKUP_SUFFIX}"));
+    let tmp_path = backups_dir.join(format!("{BACKUP_PREFIX}{tag}-{unix_ms}{BACKUP_SUFFIX}.tmp"));
+    if tmp_path.exists() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+
+    {
+        let mut dst_conn = Connection::open(&tmp_path)
+            .map_err(|err| format!("Failed to open pre-import backup file: {err}"))?;
+        let backup = Backup::new(src_conn, &mut dst_conn)
+            .map_err(|err| format!("Failed to initialize pre-import backup: {err}"))?;
+        backup
+            .run_to_completion(100, Duration::from_millis(10), None)
+            .map_err(|err| format!("Pre-import SQLite backup failed: {err}"))?;
+    }
+
+    fs::rename(&tmp_path, &target_path)
+        .map_err(|err| format!("Failed to finalize pre-import backup file: {err}"))?;
+
+    Ok(target_path)
+}
+
 pub fn run_backup_for_date(
     src_conn: &Connection,
     backups_dir: &Path,

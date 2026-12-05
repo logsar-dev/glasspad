@@ -206,6 +206,16 @@ fn main() {
             commands::update_global_hotkeys,
             commands::get_autostart,
             commands::set_autostart,
+            commands::export_note_dialog,
+            commands::export_all_notes_dialog,
+            commands::export_workspace_dialog,
+            commands::pick_import_files_dialog,
+            commands::import_note_files,
+            commands::inspect_workspace_import,
+            commands::import_workspace_json,
+            commands::pick_backdrop_image_dialog,
+            commands::import_backdrop_image,
+            commands::read_backdrop_image,
         ])
         .build(tauri::generate_context!());
 
