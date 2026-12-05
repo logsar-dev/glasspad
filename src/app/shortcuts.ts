@@ -4,6 +4,7 @@ export type ShortcutAction =
   | "focus-search"
   | "toggle-pin"
   | "toggle-sidebar"
+  | "open-settings"
   | "next-tab"
   | "prev-tab"
   | "delete-selected-note";
@@ -46,6 +47,9 @@ export function matchShortcut(
     }
     if (!event.shiftKey && event.key === "\\") {
       return "toggle-sidebar";
+    }
+    if (!event.shiftKey && event.key === ",") {
+      return "open-settings";
     }
     if (event.shiftKey && key === "p") {
       return "toggle-pin";

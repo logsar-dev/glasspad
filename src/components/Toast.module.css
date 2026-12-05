@@ -7,11 +7,12 @@
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
-  background-color: rgba(24, 28, 38, 0.92);
+  background-color: var(--toast-bg);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-popover);
   color: var(--text-primary);
+  text-shadow: none;
   font-size: 13px;
   z-index: 40;
 }

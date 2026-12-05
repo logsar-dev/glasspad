@@ -1,3 +1,4 @@
+import { type MouseEvent, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { SaveStatus } from "../state";
 import { detectIsMacOS } from "./platform";
@@ -6,21 +7,42 @@ import styles from "./TitleBar.module.css";
 export interface TitleBarProps {
   saveStatus: SaveStatus;
   sidebarCollapsed: boolean;
+  isMaximized: boolean;
+  settingsOpen: boolean;
+  settingsButtonRef: RefObject<HTMLButtonElement | null>;
   onToggleSidebar: () => void;
+  onToggleSettings: () => void;
+  onMaximizeChange: (maximized: boolean) => void;
   onBeforeClose?: () => Promise<void>;
 }
 
 export function TitleBar({
   saveStatus,
   sidebarCollapsed,
+  isMaximized,
+  settingsOpen,
+  settingsButtonRef,
   onToggleSidebar,
+  onToggleSettings,
+  onMaximizeChange,
   onBeforeClose,
 }: TitleBarProps) {
   const isMacOS = detectIsMacOS();
-  const sidebarShortcut = isMacOS ? "Cmd+\\" : "Ctrl+\\";
+  const mod = isMacOS ? "Cmd" : "Ctrl";
 
   const handleMinimize = () => {
     void getCurrentWindow().minimize();
+  };
+
+  const handleToggleMaximize = async () => {
+    try {
+      const win = getCurrentWindow();
+      await win.toggleMaximize();
+      const nextMaximized = await win.isMaximized();
+      onMaximizeChange(nextMaximized);
+    } catch {
+      // Ignore outside Tauri runtime.
+    }
   };
 
   const handleClose = async () => {
@@ -28,6 +50,14 @@ export function TitleBar({
       await onBeforeClose();
     }
     await getCurrentWindow().close();
+  };
+
+  const handleDoubleClick = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button")) {
+      return;
+    }
+    void handleToggleMaximize();
   };
 
   const statusText =
@@ -48,7 +78,7 @@ export function TitleBar({
       type="button"
       className={styles.iconButton}
       aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
-      title={`${sidebarCollapsed ? "Show" : "Hide"} sidebar (${sidebarShortcut})`}
+      title={`${sidebarCollapsed ? "Show" : "Hide"} sidebar (${mod}+\\)`}
       onClick={onToggleSidebar}
     >
       <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
@@ -74,10 +104,43 @@ export function TitleBar({
     </button>
   );
 
+  const settingsButton = (
+    <button
+      ref={settingsButtonRef}
+      type="button"
+      className={`${styles.iconButton} ${
+        settingsOpen ? styles.iconButtonActive : ""
+      }`}
+      aria-label="Settings"
+      aria-haspopup="dialog"
+      aria-expanded={settingsOpen}
+      title={`Settings (${mod}+,)`}
+      onClick={onToggleSettings}
+    >
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+        <circle
+          cx="8"
+          cy="8"
+          r="2.3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+
   return (
     <header
       className={`${styles.titleBar} ${isMacOS ? styles.macOS : styles.windows}`}
       data-tauri-drag-region
+      onDoubleClick={handleDoubleClick}
     >
       {isMacOS ? (
         <>
@@ -99,6 +162,15 @@ export function TitleBar({
                 title="Minimize"
                 onClick={handleMinimize}
               />
+              <button
+                type="button"
+                className={`${styles.macButton} ${styles.macZoom}`}
+                aria-label={isMaximized ? "Restore window" : "Zoom window"}
+                title={isMaximized ? "Restore" : "Zoom"}
+                onClick={() => {
+                  void handleToggleMaximize();
+                }}
+              />
             </div>
             {sidebarToggleButton}
           </div>
@@ -113,6 +185,7 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {settingsButton}
           </div>
         </>
       ) : (
@@ -130,6 +203,7 @@ export function TitleBar({
                 {statusText}
               </span>
             )}
+            {settingsButton}
             <div className={styles.winControls}>
               <button
                 type="button"
@@ -153,6 +227,57 @@ export function TitleBar({
                     strokeWidth="1.2"
                   />
                 </svg>
+              </button>
+              <button
+                type="button"
+                className={styles.winButton}
+                aria-label={isMaximized ? "Restore window" : "Maximize window"}
+                title={isMaximized ? "Restore" : "Maximize"}
+                onClick={() => {
+                  void handleToggleMaximize();
+                }}
+              >
+                {isMaximized ? (
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 10 10"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="3"
+                      width="5.5"
+                      height="5.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.1"
+                    />
+                    <path
+                      d="M3 3V1.5h5.5V7H7"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.1"
+                    />
+                  </svg>
+                ) : (
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 10 10"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="7"
+                      height="7"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.1"
+                    />
+                  </svg>
+                )}
               </button>
               <button
                 type="button"
