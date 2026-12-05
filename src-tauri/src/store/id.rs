@@ -77,7 +77,8 @@ pub fn new_uuid_v7() -> String {
 }
 
 fn random_u64() -> u64 {
-    // RandomState seeds each instance from OS entropy in Rust std without extra crates.
+    // Rust std seeds RandomState once per thread from OS entropy and varies
+    // keys afterward, providing fast unique random bits without extra crates.
     let state = RandomState::new();
     let mut hasher = state.build_hasher();
     hasher.write_u64(now_unix_ms() as u64);

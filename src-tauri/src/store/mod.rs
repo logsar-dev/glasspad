@@ -10,14 +10,35 @@ use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::store::derive::{derive_title, detect_has_tasks};
+use crate::store::derive::{derive_preview, derive_title, detect_has_tasks};
 use crate::store::id::{new_uuid_v7, now_unix_ms};
 use crate::store::migrations::{apply_migrations, SCHEMA_VERSION_KEY};
 use crate::store::search::build_fts_prefix_query;
 
-const DB_FILENAME: &str = "glassnotes.db";
+pub const DB_FILENAME: &str = "glassnotes.db";
+const WELCOME_SEEDED_KEY: &str = "welcome_seeded";
+
+const WELCOME_NOTE_BODY: &str = "# Welcome to Glass Notes
+
+Your frosted-glass notepad that stays out of your way until you need it.
+
+## Basics
+- Notes are stored locally as plain **Markdown** and autosaved automatically.
+- Click checkboxes right inside your notes:
+  - [ ] Try creating a new note (`Cmd/Ctrl+N`)
+  - [ ] Search across your notes (`Cmd/Ctrl+F`)
+  - [ ] Collapse or expand the sidebar (`Cmd/Ctrl+\\`)
+  - [x] Open Glass Notes for the first time
+
+## Shortcuts
+- `Cmd/Ctrl+N` — New note
+- `Cmd/Ctrl+W` — Close active tab
+- `Cmd/Ctrl+F` — Focus search
+- `Cmd/Ctrl+Shift+P` — Pin or unpin the active note
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` — Switch tabs
+";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
@@ -29,6 +50,19 @@ pub struct Note {
     pub created_at: i64,
     pub updated_at: i64,
     pub deleted_at: Option<i64>,
+}
+
+/// Lightweight list item returned by `list_notes` and `search_notes` so the
+/// sidebar does not transfer full note bodies over IPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteListItem {
+    pub id: String,
+    pub title: String,
+    pub preview: String,
+    pub pinned: bool,
+    pub has_tasks: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,23 +117,49 @@ impl Store {
             .map_err(|_| "Database connection mutex was poisoned".to_string())
     }
 
-    pub fn list_notes(&self, filter: NoteFilter) -> Result<Vec<Note>, String> {
+    /// Seeds a welcome note once on a fresh install. Recorded in
+    /// `workspace.welcome_seeded` so deleting all notes later never resurrects it.
+    pub fn seed_welcome_note_if_needed(&self) -> Result<Option<Note>, String> {
+        let already_seeded = self.get_workspace(WELCOME_SEEDED_KEY)?.is_some();
+        if already_seeded {
+            return Ok(None);
+        }
+
+        let existing_count: i64 = {
+            let conn = self.lock_conn()?;
+            conn.query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
+                .map_err(|err| format!("Failed to count existing notes: {err}"))?
+        };
+
+        self.set_workspace(WELCOME_SEEDED_KEY, &json!(true))?;
+
+        if existing_count > 0 {
+            return Ok(None);
+        }
+
+        self.create_note(Some(WELCOME_NOTE_BODY.to_string()))
+            .map(Some)
+    }
+
+    pub fn list_notes(&self, filter: NoteFilter) -> Result<Vec<NoteListItem>, String> {
         let conn = self.lock_conn()?;
+        // Read only a short leading snippet from SQLite so large bodies are not
+        // copied into memory when rendering the sidebar list.
         let sql = match filter {
             NoteFilter::All => {
-                "SELECT id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at
+                "SELECT id, title, substr(body, 1, 1024), pinned, has_tasks, created_at, updated_at
                  FROM notes
                  WHERE deleted_at IS NULL
                  ORDER BY pinned DESC, updated_at DESC, id DESC"
             }
             NoteFilter::Pinned => {
-                "SELECT id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at
+                "SELECT id, title, substr(body, 1, 1024), pinned, has_tasks, created_at, updated_at
                  FROM notes
                  WHERE deleted_at IS NULL AND pinned = 1
                  ORDER BY updated_at DESC, id DESC"
             }
             NoteFilter::Tasks => {
-                "SELECT id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at
+                "SELECT id, title, substr(body, 1, 1024), pinned, has_tasks, created_at, updated_at
                  FROM notes
                  WHERE deleted_at IS NULL AND has_tasks = 1
                  ORDER BY pinned DESC, updated_at DESC, id DESC"
@@ -111,15 +171,15 @@ impl Store {
             .map_err(|err| format!("Failed to prepare list_notes query: {err}"))?;
 
         let rows = stmt
-            .query_map([], note_from_row)
+            .query_map([], list_item_from_row)
             .map_err(|err| format!("Failed to execute list_notes query: {err}"))?;
 
-        let mut notes = Vec::new();
+        let mut items = Vec::new();
         for row in rows {
-            notes.push(row.map_err(|err| format!("Failed to decode note row: {err}"))?);
+            items.push(row.map_err(|err| format!("Failed to decode note list row: {err}"))?);
         }
 
-        Ok(notes)
+        Ok(items)
     }
 
     pub fn get_note(&self, id: &str) -> Result<Option<Note>, String> {
@@ -266,7 +326,7 @@ impl Store {
         get_note_by_id(&conn, id)?.ok_or_else(|| format!("Note '{id}' not found after restore"))
     }
 
-    pub fn search_notes(&self, query: &str) -> Result<Vec<Note>, String> {
+    pub fn search_notes(&self, query: &str) -> Result<Vec<NoteListItem>, String> {
         let Some(fts_query) = build_fts_prefix_query(query) else {
             return Ok(Vec::new());
         };
@@ -276,7 +336,7 @@ impl Store {
         // (more negative) values for stronger matches in SQLite FTS5.
         let mut stmt = conn
             .prepare(
-                "SELECT n.id, n.title, n.body, n.pinned, n.has_tasks, n.created_at, n.updated_at, n.deleted_at
+                "SELECT n.id, n.title, substr(n.body, 1, 1024), n.pinned, n.has_tasks, n.created_at, n.updated_at
                  FROM notes_fts
                  JOIN notes n ON n.rowid = notes_fts.rowid
                  WHERE notes_fts MATCH ?1 AND n.deleted_at IS NULL
@@ -285,15 +345,15 @@ impl Store {
             .map_err(|err| format!("Failed to prepare search query: {err}"))?;
 
         let rows = stmt
-            .query_map([fts_query], note_from_row)
+            .query_map([fts_query], list_item_from_row)
             .map_err(|err| format!("Failed to execute search query: {err}"))?;
 
-        let mut notes = Vec::new();
+        let mut items = Vec::new();
         for row in rows {
-            notes.push(row.map_err(|err| format!("Failed to decode search row: {err}"))?);
+            items.push(row.map_err(|err| format!("Failed to decode search row: {err}"))?);
         }
 
-        Ok(notes)
+        Ok(items)
     }
 
     pub fn get_workspace(&self, key: &str) -> Result<Option<Value>, String> {
@@ -389,11 +449,25 @@ fn note_from_row(row: &Row<'_>) -> rusqlite::Result<Note> {
     })
 }
 
+fn list_item_from_row(row: &Row<'_>) -> rusqlite::Result<NoteListItem> {
+    let snippet: String = row.get(2)?;
+    let pinned: i64 = row.get(3)?;
+    let has_tasks: i64 = row.get(4)?;
+    Ok(NoteListItem {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        preview: derive_preview(&snippet),
+        pinned: pinned != 0,
+        has_tasks: has_tasks != 0,
+        created_at: row.get(5)?,
+        updated_at: row.get(6)?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     fn make_temp_dir(label: &str) -> PathBuf {
         let nanos = SystemTime::now()
@@ -446,26 +520,29 @@ mod tests {
     }
 
     #[test]
-    fn updates_title_and_has_tasks_and_filters_notes() {
+    fn updates_title_and_has_tasks_and_returns_lightweight_previews() {
         let store = Store::open_in_memory().unwrap();
         let note = store
-            .create_note(Some("\n  First title\nplain body".into()))
+            .create_note(Some("\n  # First title\nplain body line".into()))
             .unwrap();
         assert_eq!(note.title, "First title");
         assert!(!note.has_tasks);
 
         let updated = store
-            .update_note(&note.id, "Sprint Plan\n- [ ] Write tests".into())
+            .update_note(&note.id, "## Sprint Plan\n- [ ] Write tests".into())
             .unwrap();
         assert_eq!(updated.title, "Sprint Plan");
         assert!(updated.has_tasks);
 
-        let other = store.create_note(Some("Plain note".into())).unwrap();
+        let other = store
+            .create_note(Some("Plain note\nSecond line".into()))
+            .unwrap();
         store.pin_note(&other.id, true).unwrap();
 
         let all = store.list_notes(NoteFilter::All).unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].id, other.id); // pinned comes first
+        assert_eq!(all[0].preview, "Second line");
 
         let pinned = store.list_notes(NoteFilter::Pinned).unwrap();
         assert_eq!(pinned.len(), 1);
@@ -474,6 +551,7 @@ mod tests {
         let tasks = store.list_notes(NoteFilter::Tasks).unwrap();
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].id, note.id);
+        assert_eq!(tasks[0].preview, "- [ ] Write tests");
     }
 
     #[test]
@@ -512,7 +590,7 @@ mod tests {
             ))
             .unwrap();
         let title_match = store
-            .create_note(Some("Architecture decisions\nShort summary".into()))
+            .create_note(Some("# Architecture decisions\nShort summary".into()))
             .unwrap();
         let _unrelated = store
             .create_note(Some("Shopping\nApples and coffee".into()))
@@ -521,6 +599,7 @@ mod tests {
         let results = store.search_notes("archit").unwrap();
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].id, title_match.id);
+        assert_eq!(results[0].preview, "Short summary");
         assert_eq!(results[1].id, body_match.id);
 
         // Updating body updates the FTS index too.
@@ -536,7 +615,7 @@ mod tests {
     fn duplicates_note_with_new_id_and_unpinned_state() {
         let store = Store::open_in_memory().unwrap();
         let original = store
-            .create_note(Some("Checklist\n- [ ] Pack laptop".into()))
+            .create_note(Some("# Checklist\n- [ ] Pack laptop".into()))
             .unwrap();
         store.pin_note(&original.id, true).unwrap();
 
@@ -549,6 +628,22 @@ mod tests {
 
         let reloaded_original = store.get_note(&original.id).unwrap().unwrap();
         assert!(reloaded_original.pinned);
+    }
+
+    #[test]
+    fn seeds_welcome_note_only_once_on_fresh_install() {
+        let store = Store::open_in_memory().unwrap();
+        let seeded = store.seed_welcome_note_if_needed().unwrap();
+        assert!(seeded.is_some());
+        let welcome = seeded.unwrap();
+        assert_eq!(welcome.title, "Welcome to Glass Notes");
+        assert!(welcome.has_tasks);
+
+        // Deleting the welcome note and calling seed again must not recreate it.
+        store.delete_note(&welcome.id).unwrap();
+        store.purge_deleted().unwrap();
+        assert!(store.seed_welcome_note_if_needed().unwrap().is_none());
+        assert!(store.list_notes(NoteFilter::All).unwrap().is_empty());
     }
 
     #[test]
@@ -638,5 +733,42 @@ mod tests {
         assert_eq!(backed_up_title, "Backup test note");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn searches_one_thousand_notes_quickly() {
+        let store = Store::open_in_memory().unwrap();
+        {
+            let mut conn = store.lock_conn().unwrap();
+            let tx = conn.transaction().unwrap();
+            for i in 0..1000 {
+                let id = new_uuid_v7();
+                let body = if i == 777 {
+                    "# Quantum roadmap\nDetailed notes about frosted glass rendering".to_string()
+                } else {
+                    format!("# Daily note {i}\nRoutine status update and checklist item {i}")
+                };
+                let title = derive_title(&body);
+                tx.execute(
+                    "INSERT INTO notes (id, title, body, pinned, has_tasks, created_at, updated_at, deleted_at)
+                     VALUES (?1, ?2, ?3, 0, 0, ?4, ?4, NULL)",
+                    params![id, title, body, i as i64],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+
+        let start = Instant::now();
+        let results = store.search_notes("quant").unwrap();
+        let elapsed = start.elapsed();
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Quantum roadmap");
+        assert!(
+            elapsed.as_millis() < 50,
+            "Expected 1,000-note search under 50 ms, took {} ms",
+            elapsed.as_millis()
+        );
     }
 }

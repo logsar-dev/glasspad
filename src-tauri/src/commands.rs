@@ -1,14 +1,22 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use serde_json::Value;
-use tauri::{AppHandle, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::events;
 use crate::platform::{self, GlassStrength};
-use crate::store::{Note, NoteFilter, Store};
+use crate::store::{Note, NoteFilter, NoteListItem, Store};
 
-// TEMP: Phase 1 multi-window sync test counter
-static SECOND_WINDOW_COUNTER: AtomicUsize = AtomicUsize::new(1);
+async fn run_store<T, F>(store: State<'_, Arc<Store>>, task: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&Store) -> Result<T, String> + Send + 'static,
+{
+    let store = Arc::clone(store.inner());
+    tauri::async_runtime::spawn_blocking(move || task(&store))
+        .await
+        .map_err(|err| format!("Background store task failed: {err}"))?
+}
 
 #[tauri::command]
 pub fn set_glass_strength(window: WebviewWindow, strength: GlassStrength) -> Result<(), String> {
@@ -16,115 +24,113 @@ pub fn set_glass_strength(window: WebviewWindow, strength: GlassStrength) -> Res
 }
 
 #[tauri::command]
-pub fn list_notes(
-    store: State<'_, Store>,
+pub async fn list_notes(
+    store: State<'_, Arc<Store>>,
     filter: Option<NoteFilter>,
-) -> Result<Vec<Note>, String> {
-    store.list_notes(filter.unwrap_or_default())
+) -> Result<Vec<NoteListItem>, String> {
+    let filter = filter.unwrap_or_default();
+    run_store(store, move |s| s.list_notes(filter)).await
 }
 
 #[tauri::command]
-pub fn get_note(store: State<'_, Store>, id: String) -> Result<Option<Note>, String> {
-    store.get_note(&id)
+pub async fn get_note(store: State<'_, Arc<Store>>, id: String) -> Result<Option<Note>, String> {
+    run_store(store, move |s| s.get_note(&id)).await
 }
 
 #[tauri::command]
-pub fn create_note(
+pub async fn create_note(
     app: AppHandle,
-    store: State<'_, Store>,
+    store: State<'_, Arc<Store>>,
     body: Option<String>,
 ) -> Result<Note, String> {
-    let note = store.create_note(body)?;
+    let note = run_store(store, move |s| s.create_note(body)).await?;
     events::emit_note_changed(&app, &note.id);
     Ok(note)
 }
 
 #[tauri::command]
-pub fn update_note(
+pub async fn update_note(
     app: AppHandle,
-    store: State<'_, Store>,
+    store: State<'_, Arc<Store>>,
     id: String,
     body: String,
 ) -> Result<Note, String> {
-    let note = store.update_note(&id, body)?;
+    let note = run_store(store, move |s| s.update_note(&id, body)).await?;
     events::emit_note_changed(&app, &note.id);
     Ok(note)
 }
 
 #[tauri::command]
-pub fn pin_note(
+pub async fn pin_note(
     app: AppHandle,
-    store: State<'_, Store>,
+    store: State<'_, Arc<Store>>,
     id: String,
     pinned: bool,
 ) -> Result<Note, String> {
-    let note = store.pin_note(&id, pinned)?;
+    let note = run_store(store, move |s| s.pin_note(&id, pinned)).await?;
     events::emit_note_changed(&app, &note.id);
     Ok(note)
 }
 
 #[tauri::command]
-pub fn duplicate_note(app: AppHandle, store: State<'_, Store>, id: String) -> Result<Note, String> {
-    let note = store.duplicate_note(&id)?;
+pub async fn duplicate_note(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    id: String,
+) -> Result<Note, String> {
+    let note = run_store(store, move |s| s.duplicate_note(&id)).await?;
     events::emit_note_changed(&app, &note.id);
     Ok(note)
 }
 
 #[tauri::command]
-pub fn delete_note(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
-    store.delete_note(&id)?;
+pub async fn delete_note(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    id: String,
+) -> Result<(), String> {
+    let deleted_id = id.clone();
+    run_store(store, move |s| s.delete_note(&deleted_id)).await?;
     events::emit_note_deleted(&app, &id);
     Ok(())
 }
 
 #[tauri::command]
-pub fn restore_note(app: AppHandle, store: State<'_, Store>, id: String) -> Result<Note, String> {
-    let note = store.restore_note(&id)?;
+pub async fn restore_note(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    id: String,
+) -> Result<Note, String> {
+    let note = run_store(store, move |s| s.restore_note(&id)).await?;
     events::emit_note_changed(&app, &note.id);
     Ok(note)
 }
 
 #[tauri::command]
-pub fn search_notes(store: State<'_, Store>, query: String) -> Result<Vec<Note>, String> {
-    store.search_notes(&query)
+pub async fn search_notes(
+    store: State<'_, Arc<Store>>,
+    query: String,
+) -> Result<Vec<NoteListItem>, String> {
+    run_store(store, move |s| s.search_notes(&query)).await
 }
 
 #[tauri::command]
-pub fn get_workspace(store: State<'_, Store>, key: String) -> Result<Option<Value>, String> {
-    store.get_workspace(&key)
+pub async fn get_workspace(
+    store: State<'_, Arc<Store>>,
+    key: String,
+) -> Result<Option<Value>, String> {
+    run_store(store, move |s| s.get_workspace(&key)).await
 }
 
 #[tauri::command]
-pub fn set_workspace(
+pub async fn set_workspace(
     app: AppHandle,
-    store: State<'_, Store>,
+    store: State<'_, Arc<Store>>,
     key: String,
     value: Value,
 ) -> Result<(), String> {
-    store.set_workspace(&key, &value)?;
+    let key_clone = key.clone();
+    run_store(store, move |s| s.set_workspace(&key_clone, &value)).await?;
     events::emit_workspace_changed(&app, &key);
     Ok(())
-}
-
-// TEMP: Phase 1 multi-window sync test command
-#[tauri::command]
-pub fn open_second_window(app: AppHandle) -> Result<String, String> {
-    let idx = SECOND_WINDOW_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let label = format!("phase1-window-{idx}");
-
-    let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
-        .title(format!("Glass Notes — Window {}", idx + 1))
-        .inner_size(760.0, 560.0)
-        .min_inner_size(420.0, 320.0)
-        .transparent(true)
-        .decorations(false)
-        .shadow(true)
-        .build()
-        .map_err(|err| format!("Failed to open second window: {err}"))?;
-
-    if let Err(err) = platform::apply_glass(&window, GlassStrength::Medium) {
-        eprintln!("Glass Notes: failed to apply glass effect to '{label}': {err}");
-    }
-
-    Ok(label)
 }

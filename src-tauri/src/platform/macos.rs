@@ -1,3 +1,5 @@
+use std::path::Path;
+use std::process::Command;
 use std::sync::mpsc;
 
 use tauri::WebviewWindow;
@@ -46,4 +48,12 @@ fn apply_material(window: &WebviewWindow, material: NSVisualEffectMaterial) -> R
     // even when unfocused because floating notes stay behind other active apps.
     let _ = clear_vibrancy(window);
     apply_vibrancy(window, material, Some(NSVisualEffectState::Active), None)
+}
+
+pub fn open_folder(path: &Path) -> Result<(), String> {
+    Command::new("open")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
 }

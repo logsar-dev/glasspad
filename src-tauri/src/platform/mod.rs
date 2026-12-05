@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::Path;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,24 @@ pub fn apply_glass(window: &WebviewWindow, strength: GlassStrength) -> Result<()
     {
         let _ = (window, strength);
         Err("Native glass is only supported on macOS and Windows".to_string())
+    }
+}
+
+pub fn open_folder(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::open_folder(path)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::open_folder(path)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = path;
+        Err("Opening folders is only supported on macOS and Windows".to_string())
     }
 }
 

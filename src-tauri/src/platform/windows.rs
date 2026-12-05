@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::process::Command;
+
 use tauri::WebviewWindow;
 use tauri_plugin_os::Version;
 use window_vibrancy::{apply_acrylic, apply_blur, clear_acrylic, clear_blur};
@@ -48,6 +51,14 @@ fn tint_for_strength(strength: GlassStrength) -> Option<(u8, u8, u8, u8)> {
         GlassStrength::Medium => Some((18, 20, 26, 130)),
         GlassStrength::Heavy => Some((18, 20, 26, 195)),
     }
+}
+
+pub fn open_folder(path: &Path) -> Result<(), String> {
+    Command::new("explorer")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
 }
 
 #[cfg(test)]
