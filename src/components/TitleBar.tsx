@@ -35,7 +35,13 @@ export function TitleBar({
       ? "Saving..."
       : saveStatus === "saved"
         ? "Saved"
-        : "";
+        : saveStatus === "error"
+          ? "Not saved"
+          : "";
+  const statusClassName =
+    saveStatus === "error"
+      ? `${styles.saveStatus} ${styles.saveStatusError}`
+      : styles.saveStatus;
 
   const sidebarToggleButton = (
     <button
@@ -103,7 +109,7 @@ export function TitleBar({
 
           <div className={styles.rightGroup} data-tauri-drag-region>
             {statusText !== "" && (
-              <span className={styles.saveStatus} aria-live="polite">
+              <span className={statusClassName} aria-live="polite">
                 {statusText}
               </span>
             )}
@@ -120,7 +126,7 @@ export function TitleBar({
 
           <div className={styles.rightGroup} data-tauri-drag-region>
             {statusText !== "" && (
-              <span className={styles.saveStatus} aria-live="polite">
+              <span className={statusClassName} aria-live="polite">
                 {statusText}
               </span>
             )}

@@ -1,77 +1,229 @@
 export const AUTOSAVE_DELAY_MS = 300;
+export const RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 5000];
 
+export type AutosaveStatus = "saving" | "saved" | "error";
 export type SaveHandler = (
   noteId: string,
   body: string,
 ) => Promise<void> | void;
+export type StatusChangeHandler = (
+  noteId: string,
+  status: AutosaveStatus,
+) => void;
 
-interface PendingSave {
-  noteId: string;
-  body: string;
+export interface AutosaveOptions {
+  delayMs?: number;
+  retryDelaysMs?: readonly number[];
+  onStatusChange?: StatusChangeHandler;
+}
+
+interface NoteSlot {
+  pendingBody: string | null;
+  inFlight: Promise<void> | null;
+  debounceTimer: ReturnType<typeof setTimeout> | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
+  retryAttempt: number;
+  failed: boolean;
+}
+
+function createSlot(): NoteSlot {
+  return {
+    pendingBody: null,
+    inFlight: null,
+    debounceTimer: null,
+    retryTimer: null,
+    retryAttempt: 0,
+    failed: false,
+  };
 }
 
 /**
- * Debounces note saves by `delayMs` (300 ms by default) and supports immediate
- * flushing on blur, tab switch, window close, and app quit.
+ * Debounces note saves by `delayMs` (300 ms by default), guarantees at most one
+ * in-flight save per note so newest text always wins, and retries failed saves
+ * with backoff (1 s, 2 s, 5 s).
  */
 export class AutosaveController {
   private readonly onSave: SaveHandler;
   private readonly delayMs: number;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private pending: PendingSave | null = null;
+  private readonly retryDelaysMs: readonly number[];
+  private readonly onStatusChange?: StatusChangeHandler;
+  private readonly slots = new Map<string, NoteSlot>();
 
-  constructor(onSave: SaveHandler, delayMs: number = AUTOSAVE_DELAY_MS) {
+  constructor(
+    onSave: SaveHandler,
+    delayMsOrOptions: number | AutosaveOptions = AUTOSAVE_DELAY_MS,
+  ) {
     this.onSave = onSave;
-    this.delayMs = delayMs;
+    if (typeof delayMsOrOptions === "number") {
+      this.delayMs = delayMsOrOptions;
+      this.retryDelaysMs = RETRY_DELAYS_MS;
+    } else {
+      this.delayMs = delayMsOrOptions.delayMs ?? AUTOSAVE_DELAY_MS;
+      this.retryDelaysMs = delayMsOrOptions.retryDelaysMs ?? RETRY_DELAYS_MS;
+      this.onStatusChange = delayMsOrOptions.onStatusChange;
+    }
+  }
+
+  private getOrCreateSlot(noteId: string): NoteSlot {
+    let slot = this.slots.get(noteId);
+    if (!slot) {
+      slot = createSlot();
+      this.slots.set(noteId, slot);
+    }
+    return slot;
+  }
+
+  private clearTimers(slot: NoteSlot): void {
+    if (slot.debounceTimer !== null) {
+      clearTimeout(slot.debounceTimer);
+      slot.debounceTimer = null;
+    }
+    if (slot.retryTimer !== null) {
+      clearTimeout(slot.retryTimer);
+      slot.retryTimer = null;
+    }
   }
 
   schedule(noteId: string, body: string): void {
-    // If switching notes with an unsaved change on a different note, flush it first.
-    if (this.pending !== null && this.pending.noteId !== noteId) {
-      void this.flush();
-    }
+    const slot = this.getOrCreateSlot(noteId);
+    this.clearTimers(slot);
+    slot.pendingBody = body;
+    slot.retryAttempt = 0;
+    slot.failed = false;
 
-    this.pending = { noteId, body };
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-    }
-
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.flush();
+    slot.debounceTimer = setTimeout(() => {
+      slot.debounceTimer = null;
+      void this.drain(noteId);
     }, this.delayMs);
   }
 
-  async flush(): Promise<void> {
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.timer = null;
+  private drain(noteId: string): Promise<void> {
+    const slot = this.slots.get(noteId);
+    if (!slot) {
+      return Promise.resolve();
+    }
+    if (slot.inFlight !== null) {
+      return slot.inFlight;
     }
 
-    const next = this.pending;
-    if (next === null) {
-      return;
-    }
+    const run = async () => {
+      while (slot.pendingBody !== null) {
+        this.clearTimers(slot);
+        const bodyToSave = slot.pendingBody;
+        slot.pendingBody = null;
+        slot.failed = false;
 
-    this.pending = null;
-    await this.onSave(next.noteId, next.body);
+        this.onStatusChange?.(noteId, "saving");
+
+        try {
+          await this.onSave(noteId, bodyToSave);
+          slot.retryAttempt = 0;
+          slot.failed = false;
+        } catch {
+          // Keep the newest unsaved text if nothing newer arrived while saving.
+          if (slot.pendingBody === null) {
+            slot.pendingBody = bodyToSave;
+          }
+          slot.failed = true;
+          this.onStatusChange?.(noteId, "error");
+
+          const retryDelay = this.retryDelaysMs[slot.retryAttempt];
+          if (retryDelay !== undefined) {
+            slot.retryAttempt += 1;
+            slot.retryTimer = setTimeout(() => {
+              slot.retryTimer = null;
+              void this.drain(noteId);
+            }, retryDelay);
+          }
+          return;
+        }
+      }
+
+      if (!slot.failed) {
+        this.onStatusChange?.(noteId, "saved");
+      }
+    };
+
+    const promise = run().finally(() => {
+      if (slot.inFlight === promise) {
+        slot.inFlight = null;
+      }
+      // If a newer edit arrived between the loop exit and finally, keep draining.
+      if (
+        slot.pendingBody !== null &&
+        slot.debounceTimer === null &&
+        slot.retryTimer === null &&
+        !slot.failed
+      ) {
+        void this.drain(noteId);
+      }
+    });
+
+    slot.inFlight = promise;
+    return promise;
+  }
+
+  async flush(noteId?: string): Promise<void> {
+    const targetIds =
+      noteId !== undefined ? [noteId] : Array.from(this.slots.keys());
+
+    await Promise.all(
+      targetIds.map(async (id) => {
+        const slot = this.slots.get(id);
+        if (!slot) {
+          return;
+        }
+        this.clearTimers(slot);
+        if (slot.inFlight !== null) {
+          await slot.inFlight;
+        }
+        if (slot.pendingBody !== null) {
+          await this.drain(id);
+        }
+      }),
+    );
   }
 
   cancel(noteId?: string): void {
-    if (noteId !== undefined && this.pending?.noteId !== noteId) {
+    if (noteId !== undefined) {
+      const slot = this.slots.get(noteId);
+      if (slot) {
+        this.clearTimers(slot);
+        slot.pendingBody = null;
+        slot.failed = false;
+        slot.retryAttempt = 0;
+      }
       return;
     }
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.timer = null;
+
+    for (const slot of this.slots.values()) {
+      this.clearTimers(slot);
+      slot.pendingBody = null;
+      slot.failed = false;
+      slot.retryAttempt = 0;
     }
-    this.pending = null;
   }
 
   hasPending(noteId?: string): boolean {
-    if (this.pending === null) {
-      return false;
+    if (noteId !== undefined) {
+      const slot = this.slots.get(noteId);
+      if (!slot) {
+        return false;
+      }
+      return (
+        slot.pendingBody !== null ||
+        slot.inFlight !== null ||
+        slot.debounceTimer !== null ||
+        slot.retryTimer !== null ||
+        slot.failed
+      );
     }
-    return noteId === undefined || this.pending.noteId === noteId;
+
+    for (const id of this.slots.keys()) {
+      if (this.hasPending(id)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

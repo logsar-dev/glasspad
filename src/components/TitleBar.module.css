@@ -44,6 +44,12 @@
   padding-right: 4px;
 }
 
+.saveStatusError {
+  color: var(--text-error);
+  font-weight: 500;
+  opacity: 1;
+}
+
 .iconButton {
   width: 26px;
   height: 26px;

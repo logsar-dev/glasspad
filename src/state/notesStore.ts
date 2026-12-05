@@ -403,28 +403,26 @@ export const useNotesStore = create<NotesState>((set, get) => ({
   },
 
   saveNoteBody: async (id, body) => {
-    set({ error: null, saveStatus: "saving" });
+    set({ error: null });
     try {
       const updated = await api.updateNote(id, body);
-      set((state) => {
-        const nextDirty = { ...state.dirtyNoteIds };
-        delete nextDirty[id];
-        return {
-          notes:
-            state.searchQuery.trim().length > 0
-              ? state.notes.map((n) =>
-                  n.id === id ? noteToListItem(updated) : n,
-                )
-              : applyNoteChanged(state.notes, id, updated, state.filter),
-          noteBodies: { ...state.noteBodies, [id]: updated },
-          dirtyNoteIds: nextDirty,
-          saveStatus: "saved",
-        };
-      });
+      set((state) => ({
+        notes:
+          state.searchQuery.trim().length > 0
+            ? state.notes.map((n) =>
+                n.id === id ? noteToListItem(updated) : n,
+              )
+            : applyNoteChanged(state.notes, id, updated, state.filter),
+        noteBodies: { ...state.noteBodies, [id]: updated },
+      }));
       return updated;
     } catch (error) {
-      set({ error: toErrorMessage(error) });
-      return null;
+      set((state) => ({
+        error: toErrorMessage(error),
+        dirtyNoteIds: { ...state.dirtyNoteIds, [id]: true },
+        saveStatus: "error",
+      }));
+      throw error;
     }
   },
 
