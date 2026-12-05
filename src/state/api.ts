@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
-import type { Note, NoteFilter } from "./types";
+import type { Note, NoteFilter, NoteListItem } from "./types";
 
-export async function listNotes(filter: NoteFilter = "all"): Promise<Note[]> {
-  return invoke<Note[]>("list_notes", { filter });
+export async function listNotes(
+  filter: NoteFilter = "all",
+): Promise<NoteListItem[]> {
+  return invoke<NoteListItem[]>("list_notes", { filter });
 }
 
 export async function getNote(id: string): Promise<Note | null> {
@@ -34,8 +36,8 @@ export async function restoreNote(id: string): Promise<Note> {
   return invoke<Note>("restore_note", { id });
 }
 
-export async function searchNotes(query: string): Promise<Note[]> {
-  return invoke<Note[]>("search_notes", { query });
+export async function searchNotes(query: string): Promise<NoteListItem[]> {
+  return invoke<NoteListItem[]>("search_notes", { query });
 }
 
 export async function getWorkspace<T = unknown>(
@@ -50,9 +52,4 @@ export async function setWorkspace(key: string, value: unknown): Promise<void> {
 
 export async function setGlassStrength(strength: GlassStrength): Promise<void> {
   await invoke<void>("set_glass_strength", { strength });
-}
-
-// TEMP: Phase 1 multi-window sync test command
-export async function openSecondWindow(): Promise<string> {
-  return invoke<string>("open_second_window");
 }
