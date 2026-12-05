@@ -166,7 +166,7 @@ docs/phases/         one brief per phase
 | 2 | Core editor | Done (including 2.1 follow-ups) |
 | 3 | Glass and settings | Done — reviewed, see docs/reviews/phase-3-review.md |
 | 4 | Float on Top | Done — CI green, see docs/reports/phase-4.md |
-| 5 | Sticky windows | Not started |
+| 5 | Sticky windows | Done — CI green, see docs/reports/phase-5.md |
 | 6 | System features | Not started |
 | 7 | Backdrops and files | Not started |
 | 8 | Hardening and 1.0 release | Not started |

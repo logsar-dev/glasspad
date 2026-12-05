@@ -18,3 +18,12 @@ underneath it. Agents: append the checks for each phase you finish.
 - [ ] Clicking the floating panel does not pull focus from the app behind until you click into the editor and type; typing autosaves normally.
 - [ ] Toggling Float on Top off restores the previous window size, position, and layout (sidebar / Floating Pane).
 - [ ] Quit while floating and relaunch: app reopens in Float on Top mode at the saved floating position and size.
+
+## Phase 5 — Sticky windows
+- [ ] Pop out a note from the sidebar menu, tab right-click menu, and Cmd+Shift+S; popping out the same note again focuses its existing sticky.
+- [ ] Open 10 stickies at once: they cascade near the cursor and drag/resize smoothly.
+- [ ] Change per-sticky tint (Clear, Amber, Sage, Sky, Rose), opacity (30%–98%), Always on top, and Roll up (button + double-click title bar); expand restores the prior height.
+- [ ] Type in a note open in both a main tab and a sticky: changes stay live in sync without wiping unsaved edits.
+- [ ] Close a sticky (note remains in sidebar); delete a note whose sticky is open (sticky closes automatically).
+- [ ] Enable Stickies Only mode, relaunch, verify only stickies appear; use "Show main window" from a sticky menu to bring the main window back.
+- [ ] Relaunch after unplugging or changing displays: stickies from missing monitors reappear fully visible on the primary display.
