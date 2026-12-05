@@ -37,6 +37,12 @@ struct SavedWindowMeta {
 static SAVED_WINDOWS: LazyLock<Mutex<HashMap<String, SavedWindowMeta>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// Tracks which window labels have been converted via `tauri_nspanel::to_panel`
+/// along with their raw `NSWindow` pointer so a reopened window reusing a label
+/// (such as a sticky reopened for the same note) gets freshly converted.
+static CONVERTED_PANELS: LazyLock<Mutex<HashMap<String, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.plugin(tauri_nspanel::init())
 }
@@ -110,17 +116,46 @@ pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String
             });
         }
 
-        let panel = match window.app_handle().get_webview_panel(&label) {
-            Ok(existing) => {
-                // Re-apply the RawNSPanel ObjC class after a prior exit from float mode.
-                unsafe {
-                    object_setClass(ns_window, RawNSPanel::class() as *const _ as id);
+        let ns_window_ptr = ns_window as usize;
+        let already_converted = {
+            let panels = match CONVERTED_PANELS.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            panels.get(&label).copied() == Some(ns_window_ptr)
+        };
+
+        let panel = if already_converted {
+            match window.app_handle().get_webview_panel(&label) {
+                Ok(existing) => {
+                    // Re-apply the RawNSPanel ObjC class after a prior exit from float mode.
+                    unsafe {
+                        object_setClass(ns_window, RawNSPanel::class() as *const _ as id);
+                    }
+                    existing
                 }
-                existing
+                Err(_) => {
+                    let created = window.to_panel().map_err(|err| {
+                        format!("Failed to convert window '{label}' to NSPanel: {err}")
+                    })?;
+                    let mut panels = match CONVERTED_PANELS.lock() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    panels.insert(label.clone(), ns_window_ptr);
+                    created
+                }
             }
-            Err(_) => window
+        } else {
+            let created = window
                 .to_panel()
-                .map_err(|err| format!("Failed to convert window '{label}' to NSPanel: {err}"))?,
+                .map_err(|err| format!("Failed to convert window '{label}' to NSPanel: {err}"))?;
+            let mut panels = match CONVERTED_PANELS.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            panels.insert(label.clone(), ns_window_ptr);
+            created
         };
 
         panel.set_floating_panel(true);
@@ -193,4 +228,9 @@ pub fn clear_window_state(label: &str) {
         Err(poisoned) => poisoned.into_inner(),
     };
     saved.remove(label);
+    let mut panels = match CONVERTED_PANELS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    panels.remove(label);
 }

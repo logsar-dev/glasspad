@@ -1,0 +1,794 @@
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::json;
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+use crate::events;
+use crate::platform;
+use crate::store::stickies::{clamp_sticky_opacity, normalize_sticky_tint, StickyRecord};
+use crate::store::Store;
+use crate::windows::{capture_window_rect, WindowRect};
+
+pub const STICKY_LABEL_PREFIX: &str = "sticky-";
+pub const WORKSPACE_KEY_STICKIES_ONLY: &str = "stickiesOnly";
+
+pub const DEFAULT_STICKY_WIDTH: u32 = 280;
+pub const DEFAULT_STICKY_HEIGHT: u32 = 280;
+pub const STICKY_MIN_WIDTH: u32 = 200;
+pub const STICKY_MIN_HEIGHT: u32 = 160;
+pub const STICKY_ROLLED_HEIGHT: u32 = 32;
+pub const STICKY_CASCADE_STEP: i32 = 24;
+const STICKY_BOUNDS_DEBOUNCE: Duration = Duration::from_millis(500);
+const DEFAULT_FALLBACK_X: i32 = 120;
+const DEFAULT_FALLBACK_Y: i32 = 120;
+const CASCADE_COLLISION_DISTANCE: i32 = 12;
+
+static STICKY_BOUNDS_GENS: LazyLock<Mutex<HashMap<String, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorBounds {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StickyPatch {
+    pub tint: Option<String>,
+    pub opacity: Option<f64>,
+    pub rolled_up: Option<bool>,
+    pub on_top: Option<bool>,
+    pub click_through: Option<bool>,
+}
+
+pub fn sticky_label_for_note(note_id: &str) -> String {
+    format!("{STICKY_LABEL_PREFIX}{note_id}")
+}
+
+pub fn note_id_from_sticky_label(label: &str) -> Option<&str> {
+    label.strip_prefix(STICKY_LABEL_PREFIX)
+}
+
+pub fn format_monitor_id(name: Option<&str>, width: u32, height: u32) -> String {
+    let clean_name = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("display");
+    format!("{clean_name}:{width}x{height}")
+}
+
+fn monitor_to_bounds(monitor: &Monitor) -> MonitorBounds {
+    let scale = monitor.scale_factor();
+    let safe_scale = if scale > 0.0 { scale } else { 1.0 };
+    let pos = monitor.position().to_logical::<f64>(safe_scale);
+    let size = monitor.size().to_logical::<f64>(safe_scale);
+    let w = size.width.round().max(1.0) as u32;
+    let h = size.height.round().max(1.0) as u32;
+    MonitorBounds {
+        id: format_monitor_id(monitor.name().map(String::as_str), w, h),
+        x: pos.x.round() as i32,
+        y: pos.y.round() as i32,
+        w,
+        h,
+    }
+}
+
+fn collect_monitors(app: &AppHandle) -> (Vec<MonitorBounds>, Option<MonitorBounds>) {
+    let primary = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| monitor_to_bounds(&m));
+    let all = app
+        .available_monitors()
+        .ok()
+        .map(|list| list.iter().map(monitor_to_bounds).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let effective_primary = primary.or_else(|| all.first().cloned());
+    (all, effective_primary)
+}
+
+fn clamp_rect_into_monitor(
+    rect: WindowRect,
+    effective_h: u32,
+    bounds: &MonitorBounds,
+) -> WindowRect {
+    let w = rect
+        .w
+        .max(STICKY_MIN_WIDTH)
+        .min(bounds.w.max(STICKY_MIN_WIDTH));
+    let h = rect
+        .h
+        .max(STICKY_MIN_HEIGHT)
+        .min(bounds.h.max(STICKY_MIN_HEIGHT));
+    let visible_h = effective_h.min(bounds.h.max(STICKY_ROLLED_HEIGHT));
+
+    let min_x = bounds.x;
+    let max_x = bounds
+        .x
+        .saturating_add(i32::try_from(bounds.w).unwrap_or(0))
+        .saturating_sub(i32::try_from(w).unwrap_or(0))
+        .max(min_x);
+
+    let min_y = bounds.y;
+    let max_y = bounds
+        .y
+        .saturating_add(i32::try_from(bounds.h).unwrap_or(0))
+        .saturating_sub(i32::try_from(visible_h).unwrap_or(0))
+        .max(min_y);
+
+    WindowRect {
+        x: rect.x.clamp(min_x, max_x),
+        y: rect.y.clamp(min_y, max_y),
+        w,
+        h,
+    }
+}
+
+fn is_rect_fully_within(rect: WindowRect, effective_h: u32, bounds: &MonitorBounds) -> bool {
+    let right = rect.x.saturating_add(i32::try_from(rect.w).unwrap_or(0));
+    let bottom = rect
+        .y
+        .saturating_add(i32::try_from(effective_h).unwrap_or(0));
+    let mon_right = bounds
+        .x
+        .saturating_add(i32::try_from(bounds.w).unwrap_or(0));
+    let mon_bottom = bounds
+        .y
+        .saturating_add(i32::try_from(bounds.h).unwrap_or(0));
+
+    rect.x >= bounds.x && rect.y >= bounds.y && right <= mon_right && bottom <= mon_bottom
+}
+
+/// Resolves a persisted sticky's geometry onto the currently connected monitors.
+/// If its saved monitor is disconnected or the sticky is off-screen, moves and
+/// clamps it fully onto the primary monitor.
+pub fn resolve_sticky_rect(
+    saved: &StickyRecord,
+    monitors: &[MonitorBounds],
+    primary: Option<&MonitorBounds>,
+) -> (WindowRect, String) {
+    let w = saved
+        .w
+        .unwrap_or(DEFAULT_STICKY_WIDTH)
+        .max(STICKY_MIN_WIDTH);
+    let h = saved
+        .h
+        .unwrap_or(DEFAULT_STICKY_HEIGHT)
+        .max(STICKY_MIN_HEIGHT);
+    let effective_h = if saved.rolled_up {
+        STICKY_ROLLED_HEIGHT
+    } else {
+        h
+    };
+    let raw = WindowRect {
+        x: saved.x.unwrap_or(DEFAULT_FALLBACK_X),
+        y: saved.y.unwrap_or(DEFAULT_FALLBACK_Y),
+        w,
+        h,
+    };
+
+    // If the saved monitor is still present, clamp onto it so the sticky stays
+    // fully visible on the monitor the user placed it on.
+    if !saved.monitor.is_empty() {
+        if let Some(matched) = monitors.iter().find(|m| m.id == saved.monitor) {
+            let clamped = clamp_rect_into_monitor(raw, effective_h, matched);
+            return (clamped, matched.id.clone());
+        }
+    }
+
+    // If the saved monitor id changed (or was blank) but the rect is already
+    // fully visible on an existing monitor, keep it there.
+    if saved.x.is_some() && saved.y.is_some() {
+        if let Some(containing) = monitors
+            .iter()
+            .find(|m| is_rect_fully_within(raw, effective_h, m))
+        {
+            return (raw, containing.id.clone());
+        }
+    }
+
+    // Saved monitor is missing or rect is off-screen: move fully onto primary.
+    if let Some(primary_mon) = primary.or_else(|| monitors.first()) {
+        let clamped = clamp_rect_into_monitor(raw, effective_h, primary_mon);
+        return (clamped, primary_mon.id.clone());
+    }
+
+    (raw, saved.monitor.clone())
+}
+
+/// Places a new sticky near the cursor (or default origin), cascading by 24 px
+/// when another open sticky occupies the same origin, and clamping fully inside
+/// the target monitor.
+pub fn compute_cascade_position(
+    cursor: Option<(i32, i32)>,
+    existing_origins: &[(i32, i32)],
+    w: u32,
+    h: u32,
+    bounds: Option<&MonitorBounds>,
+) -> (i32, i32) {
+    let (mut x, mut y) = match cursor {
+        Some((cx, cy)) => (cx.saturating_add(16), cy.saturating_add(16)),
+        None => (DEFAULT_FALLBACK_X, DEFAULT_FALLBACK_Y),
+    };
+
+    for _ in 0..24 {
+        let collides = existing_origins.iter().any(|&(ox, oy)| {
+            (ox - x).abs() <= CASCADE_COLLISION_DISTANCE
+                && (oy - y).abs() <= CASCADE_COLLISION_DISTANCE
+        });
+        if !collides {
+            break;
+        }
+        x = x.saturating_add(STICKY_CASCADE_STEP);
+        y = y.saturating_add(STICKY_CASCADE_STEP);
+    }
+
+    if let Some(mon) = bounds {
+        let clamped = clamp_rect_into_monitor(WindowRect { x, y, w, h }, h, mon);
+        (clamped.x, clamped.y)
+    } else {
+        (x, y)
+    }
+}
+
+fn cursor_logical_position(
+    app: &AppHandle,
+    monitors: &[MonitorBounds],
+) -> (Option<(i32, i32)>, Option<MonitorBounds>) {
+    let Ok(phys) = app.cursor_position() else {
+        return (None, None);
+    };
+
+    // Match the monitor containing the cursor using physical coordinates first.
+    if let Ok(raw_monitors) = app.available_monitors() {
+        for mon in &raw_monitors {
+            let pos = mon.position();
+            let size = mon.size();
+            let in_x =
+                phys.x >= f64::from(pos.x) && phys.x < f64::from(pos.x) + f64::from(size.width);
+            let in_y =
+                phys.y >= f64::from(pos.y) && phys.y < f64::from(pos.y) + f64::from(size.height);
+            if in_x && in_y {
+                let scale = mon.scale_factor();
+                let safe_scale = if scale > 0.0 { scale } else { 1.0 };
+                let logical = phys.to_logical::<f64>(safe_scale);
+                let bounds = monitor_to_bounds(mon);
+                return (
+                    Some((logical.x.round() as i32, logical.y.round() as i32)),
+                    Some(bounds),
+                );
+            }
+        }
+    }
+
+    // Fallback to primary monitor scale if cursor wasn't matched.
+    let primary_scale = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| m.scale_factor())
+        .filter(|s| *s > 0.0)
+        .unwrap_or(1.0);
+    let logical = phys.to_logical::<f64>(primary_scale);
+    let fallback_mon = monitors.first().cloned();
+    (
+        Some((logical.x.round() as i32, logical.y.round() as i32)),
+        fallback_mon,
+    )
+}
+
+fn existing_sticky_origins(app: &AppHandle) -> Vec<(i32, i32)> {
+    app.webview_windows()
+        .iter()
+        .filter(|(label, _)| note_id_from_sticky_label(label).is_some())
+        .filter_map(|(_, win)| capture_window_rect(win).map(|r| (r.x, r.y)))
+        .collect()
+}
+
+fn apply_sticky_rollup_size(window: &WebviewWindow, record: &StickyRecord) {
+    let w = f64::from(
+        record
+            .w
+            .unwrap_or(DEFAULT_STICKY_WIDTH)
+            .max(STICKY_MIN_WIDTH),
+    );
+    let expanded_h = f64::from(
+        record
+            .h
+            .unwrap_or(DEFAULT_STICKY_HEIGHT)
+            .max(STICKY_MIN_HEIGHT),
+    );
+    if record.rolled_up {
+        let _ = window.set_min_size(Some(LogicalSize::new(
+            f64::from(STICKY_MIN_WIDTH),
+            f64::from(STICKY_ROLLED_HEIGHT),
+        )));
+        let _ = window.set_size(LogicalSize::new(w, f64::from(STICKY_ROLLED_HEIGHT)));
+    } else {
+        let _ = window.set_min_size(Some(LogicalSize::new(
+            f64::from(STICKY_MIN_WIDTH),
+            f64::from(STICKY_MIN_HEIGHT),
+        )));
+        let _ = window.set_size(LogicalSize::new(w, expanded_h));
+    }
+}
+
+fn spawn_sticky_window(
+    app: &AppHandle,
+    store: &Store,
+    note_title: &str,
+    record: &StickyRecord,
+    rect: WindowRect,
+) -> Result<WebviewWindow, String> {
+    let label = sticky_label_for_note(&record.note_id);
+    let effective_h = if record.rolled_up {
+        STICKY_ROLLED_HEIGHT
+    } else {
+        rect.h
+    };
+    let min_h = if record.rolled_up {
+        STICKY_ROLLED_HEIGHT
+    } else {
+        STICKY_MIN_HEIGHT
+    };
+
+    let title = if note_title.trim().is_empty() {
+        "Glass Notes Sticky"
+    } else {
+        note_title
+    };
+
+    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(f64::from(rect.w), f64::from(effective_h))
+        .min_inner_size(f64::from(STICKY_MIN_WIDTH), f64::from(min_h))
+        .position(f64::from(rect.x), f64::from(rect.y))
+        .transparent(true)
+        .decorations(false)
+        .shadow(true)
+        .build()
+        .map_err(|err| format!("Failed to create sticky window '{label}': {err}"))?;
+
+    let glass_strength = match store.get_workspace("settings") {
+        Ok(settings) => platform::glass_strength_from_settings(settings.as_ref()),
+        Err(_) => platform::GlassStrength::Off,
+    };
+    if let Err(err) = platform::apply_glass(&win, glass_strength) {
+        eprintln!("Glass Notes: failed to apply glass to sticky '{label}': {err}");
+    }
+
+    if record.on_top {
+        if let Err(err) = platform::set_floating(&win, true) {
+            eprintln!("Glass Notes: failed to set floating on sticky '{label}': {err}");
+        }
+    }
+
+    let _ = win.set_position(LogicalPosition::new(f64::from(rect.x), f64::from(rect.y)));
+
+    Ok(win)
+}
+
+pub fn open_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<StickyRecord, String> {
+    let note = store
+        .get_note(note_id)?
+        .filter(|n| n.deleted_at.is_none())
+        .ok_or_else(|| format!("Note '{note_id}' not found"))?;
+
+    let label = sticky_label_for_note(note_id);
+    if let Some(existing_win) = app.get_webview_window(&label) {
+        let _ = existing_win.show();
+        let _ = existing_win.unminimize();
+        let _ = existing_win.set_focus();
+        if let Some(record) = store.get_sticky(note_id)? {
+            return Ok(record);
+        }
+    }
+
+    let (monitors, primary) = collect_monitors(app);
+    let (record, rect) = if let Some(saved) = store.get_sticky(note_id)? {
+        let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let updated = StickyRecord {
+            monitor: monitor_id,
+            x: Some(resolved_rect.x),
+            y: Some(resolved_rect.y),
+            w: Some(resolved_rect.w),
+            h: Some(resolved_rect.h),
+            ..saved.clone()
+        };
+        (store.upsert_sticky(&updated)?, resolved_rect)
+    } else {
+        let (cursor, cursor_mon) = cursor_logical_position(app, &monitors);
+        let target_mon = cursor_mon.or(primary);
+        let origins = existing_sticky_origins(app);
+        let (x, y) = compute_cascade_position(
+            cursor,
+            &origins,
+            DEFAULT_STICKY_WIDTH,
+            DEFAULT_STICKY_HEIGHT,
+            target_mon.as_ref(),
+        );
+        let monitor_id = target_mon.map(|m| m.id).unwrap_or_default();
+        let created = StickyRecord::new_default(
+            note_id.to_string(),
+            monitor_id,
+            x,
+            y,
+            DEFAULT_STICKY_WIDTH,
+            DEFAULT_STICKY_HEIGHT,
+        );
+        let rect = WindowRect {
+            x,
+            y,
+            w: DEFAULT_STICKY_WIDTH,
+            h: DEFAULT_STICKY_HEIGHT,
+        };
+        (store.upsert_sticky(&created)?, rect)
+    };
+
+    if app.get_webview_window(&label).is_none() {
+        let win = spawn_sticky_window(app, store, &note.title, &record, rect)?;
+        let _ = win.set_focus();
+    }
+
+    events::emit_sticky_changed(app, note_id);
+    Ok(record)
+}
+
+pub fn update_sticky(
+    app: &AppHandle,
+    store: &Store,
+    note_id: &str,
+    patch: StickyPatch,
+) -> Result<StickyRecord, String> {
+    let mut current = store
+        .get_sticky(note_id)?
+        .ok_or_else(|| format!("Sticky for note '{note_id}' not found"))?;
+
+    let prev_on_top = current.on_top;
+    let prev_rolled_up = current.rolled_up;
+
+    if let Some(tint) = patch.tint {
+        current.tint = normalize_sticky_tint(&tint);
+    }
+    if let Some(opacity) = patch.opacity {
+        current.opacity = clamp_sticky_opacity(opacity);
+    }
+    if let Some(rolled_up) = patch.rolled_up {
+        current.rolled_up = rolled_up;
+    }
+    if let Some(on_top) = patch.on_top {
+        current.on_top = on_top;
+    }
+    if let Some(click_through) = patch.click_through {
+        current.click_through = click_through;
+    }
+
+    let label = sticky_label_for_note(note_id);
+    // Capture current expanded width/height before rolling up so expanding
+    // restores the exact height the user dragged to.
+    if !prev_rolled_up && current.rolled_up {
+        if let Some(win) = app.get_webview_window(&label) {
+            if let Some(rect) = capture_window_rect(&win) {
+                current.x = Some(rect.x);
+                current.y = Some(rect.y);
+                current.w = Some(rect.w.max(STICKY_MIN_WIDTH));
+                current.h = Some(rect.h.max(STICKY_MIN_HEIGHT));
+            }
+        }
+    }
+
+    let saved = store.upsert_sticky(&current)?;
+
+    if let Some(win) = app.get_webview_window(&label) {
+        if saved.on_top != prev_on_top {
+            platform::set_floating(&win, saved.on_top)?;
+        }
+        if saved.rolled_up != prev_rolled_up {
+            apply_sticky_rollup_size(&win, &saved);
+        }
+    }
+
+    events::emit_sticky_changed(app, note_id);
+    Ok(saved)
+}
+
+pub fn close_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<(), String> {
+    store.delete_sticky(note_id)?;
+    let label = sticky_label_for_note(note_id);
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.destroy();
+    }
+    events::emit_sticky_changed(app, note_id);
+    Ok(())
+}
+
+/// Closes a sticky window if open without blocking on async store callers
+/// (e.g. when a note is deleted).
+pub fn close_sticky_window_if_open(app: &AppHandle, note_id: &str) {
+    let label = sticky_label_for_note(note_id);
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.destroy();
+    }
+    events::emit_sticky_changed(app, note_id);
+}
+
+pub fn schedule_save_sticky_bounds(window: &WebviewWindow, store: &Arc<Store>) {
+    let label = window.label().to_string();
+    let Some(note_id) = note_id_from_sticky_label(&label).map(str::to_string) else {
+        return;
+    };
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+
+    let gen = {
+        let mut gens = match STICKY_BOUNDS_GENS.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let entry = gens.entry(label.clone()).or_insert(0);
+        *entry = entry.wrapping_add(1);
+        *entry
+    };
+
+    let win = window.clone();
+    let store = Arc::clone(store);
+
+    std::thread::spawn(move || {
+        std::thread::sleep(STICKY_BOUNDS_DEBOUNCE);
+        let latest = {
+            let gens = match STICKY_BOUNDS_GENS.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            gens.get(&label).copied()
+        };
+        if latest != Some(gen) {
+            return;
+        }
+        let Some(rect) = capture_window_rect(&win) else {
+            return;
+        };
+        let monitor_id = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| monitor_to_bounds(&m).id)
+            .unwrap_or_default();
+
+        let Ok(Some(mut record)) = store.get_sticky(&note_id) else {
+            return;
+        };
+
+        record.x = Some(rect.x);
+        record.y = Some(rect.y);
+        record.w = Some(rect.w.max(STICKY_MIN_WIDTH));
+        if !record.rolled_up {
+            record.h = Some(rect.h.max(STICKY_MIN_HEIGHT));
+        }
+        if !monitor_id.is_empty() {
+            record.monitor = monitor_id;
+        }
+
+        if let Err(err) = store.upsert_sticky(&record) {
+            eprintln!("Glass Notes: failed to save sticky bounds for '{note_id}': {err}");
+        }
+    });
+}
+
+pub fn clear_sticky_debounce(label: &str) {
+    let mut gens = match STICKY_BOUNDS_GENS.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    gens.remove(label);
+}
+
+pub fn load_stickies_only(store: &Store) -> bool {
+    matches!(
+        store.get_workspace(WORKSPACE_KEY_STICKIES_ONLY),
+        Ok(Some(serde_json::Value::Bool(true)))
+    )
+}
+
+pub fn set_stickies_only(app: &AppHandle, store: &Store, enabled: bool) -> Result<bool, String> {
+    store.set_workspace(WORKSPACE_KEY_STICKIES_ONLY, &json!(enabled))?;
+    if let Some(main_window) = app.get_webview_window("main") {
+        if enabled {
+            let _ = main_window.hide();
+        } else {
+            let _ = main_window.show();
+            let _ = main_window.unminimize();
+            let _ = main_window.set_focus();
+        }
+    }
+    events::emit_workspace_changed(app, WORKSPACE_KEY_STICKIES_ONLY);
+    Ok(enabled)
+}
+
+pub fn show_main_window(app: &AppHandle, store: &Store) -> Result<(), String> {
+    let _ = set_stickies_only(app, store, false)?;
+    Ok(())
+}
+
+pub fn restore_stickies_on_launch(app: &AppHandle, store: &Store) -> Result<(), String> {
+    let stickies = store.list_stickies()?;
+    let (monitors, primary) = collect_monitors(app);
+    let mut opened_count = 0usize;
+
+    for saved in stickies {
+        let Ok(Some(note)) = store.get_note(&saved.note_id) else {
+            continue;
+        };
+        if note.deleted_at.is_some() {
+            continue;
+        }
+        let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let adjusted = StickyRecord {
+            monitor: monitor_id,
+            x: Some(resolved_rect.x),
+            y: Some(resolved_rect.y),
+            w: Some(resolved_rect.w),
+            h: Some(resolved_rect.h),
+            ..saved.clone()
+        };
+        if adjusted != saved {
+            let _ = store.upsert_sticky(&adjusted);
+        }
+        match spawn_sticky_window(app, store, &note.title, &adjusted, resolved_rect) {
+            Ok(_) => opened_count += 1,
+            Err(err) => {
+                eprintln!(
+                    "Glass Notes: failed to restore sticky '{}': {err}",
+                    adjusted.note_id
+                );
+            }
+        }
+    }
+
+    if load_stickies_only(store) && opened_count > 0 {
+        if let Some(main_window) = app.get_webview_window("main") {
+            let _ = main_window.hide();
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn primary_monitor() -> MonitorBounds {
+        MonitorBounds {
+            id: "Built-in:1440x900".to_string(),
+            x: 0,
+            y: 0,
+            w: 1440,
+            h: 900,
+        }
+    }
+
+    fn external_monitor() -> MonitorBounds {
+        MonitorBounds {
+            id: "Studio Display:2560x1440".to_string(),
+            x: 1440,
+            y: 0,
+            w: 2560,
+            h: 1440,
+        }
+    }
+
+    #[test]
+    fn moves_sticky_onto_primary_monitor_when_saved_monitor_is_disconnected() {
+        let primary = primary_monitor();
+        let saved = StickyRecord {
+            note_id: "n1".to_string(),
+            monitor: "Studio Display:2560x1440".to_string(),
+            x: Some(2800),
+            y: Some(1100),
+            w: Some(320),
+            h: Some(300),
+            tint: "amber".to_string(),
+            opacity: 0.75,
+            rolled_up: false,
+            on_top: true,
+            click_through: false,
+        };
+
+        let (rect, monitor_id) =
+            resolve_sticky_rect(&saved, std::slice::from_ref(&primary), Some(&primary));
+        assert_eq!(monitor_id, primary.id);
+        assert!(rect.x >= primary.x);
+        assert!(rect.y >= primary.y);
+        assert!(rect.x + rect.w as i32 <= primary.x + primary.w as i32);
+        assert!(rect.y + rect.h as i32 <= primary.y + primary.h as i32);
+        assert_eq!(rect.w, 320);
+        assert_eq!(rect.h, 300);
+    }
+
+    #[test]
+    fn keeps_sticky_on_external_monitor_when_connected_and_clamps_edges() {
+        let primary = primary_monitor();
+        let external = external_monitor();
+        let saved = StickyRecord {
+            note_id: "n2".to_string(),
+            monitor: external.id.clone(),
+            x: Some(3900), // partially off right edge (1440 + 2560 = 4000)
+            y: Some(120),
+            w: Some(300),
+            h: Some(280),
+            tint: "sky".to_string(),
+            opacity: 0.7,
+            rolled_up: false,
+            on_top: true,
+            click_through: false,
+        };
+
+        let (rect, monitor_id) =
+            resolve_sticky_rect(&saved, &[primary.clone(), external.clone()], Some(&primary));
+        assert_eq!(monitor_id, external.id);
+        assert_eq!(rect.x, 3700); // 4000 - 300
+        assert_eq!(rect.y, 120);
+    }
+
+    #[test]
+    fn preserves_expanded_height_when_resolving_rolled_up_sticky() {
+        let primary = primary_monitor();
+        let saved = StickyRecord {
+            note_id: "n3".to_string(),
+            monitor: primary.id.clone(),
+            x: Some(100),
+            y: Some(860), // near bottom; rolled-up height is 32 so 860 + 32 = 892 <= 900
+            w: Some(280),
+            h: Some(420),
+            tint: "sage".to_string(),
+            opacity: 0.7,
+            rolled_up: true,
+            on_top: true,
+            click_through: false,
+        };
+
+        let (rect, _) = resolve_sticky_rect(&saved, std::slice::from_ref(&primary), Some(&primary));
+        assert_eq!(rect.y, 860);
+        assert_eq!(rect.h, 420);
+    }
+
+    #[test]
+    fn cascades_new_stickies_by_24px_and_clamps_to_monitor() {
+        let primary = primary_monitor();
+        let first = compute_cascade_position(Some((200, 200)), &[], 280, 280, Some(&primary));
+        assert_eq!(first, (216, 216));
+
+        let second = compute_cascade_position(Some((200, 200)), &[first], 280, 280, Some(&primary));
+        assert_eq!(second, (240, 240));
+
+        let third =
+            compute_cascade_position(Some((200, 200)), &[first, second], 280, 280, Some(&primary));
+        assert_eq!(third, (264, 264));
+
+        // Near bottom-right corner clamps fully inside primary monitor.
+        let corner = compute_cascade_position(Some((1420, 880)), &[], 280, 280, Some(&primary));
+        assert_eq!(corner, (1160, 620));
+    }
+
+    #[test]
+    fn formats_monitor_id_with_name_and_size() {
+        assert_eq!(
+            format_monitor_id(Some("Built-in Retina Display"), 1512, 982),
+            "Built-in Retina Display:1512x982"
+        );
+        assert_eq!(format_monitor_id(None, 1920, 1080), "display:1920x1080");
+    }
+}

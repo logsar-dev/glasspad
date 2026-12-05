@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter};
 pub const NOTE_CHANGED: &str = "note:changed";
 pub const NOTE_DELETED: &str = "note:deleted";
 pub const WORKSPACE_CHANGED: &str = "workspace:changed";
+pub const STICKY_CHANGED: &str = "sticky:changed";
 pub const APP_WILL_QUIT: &str = "app:will-quit";
 
 #[derive(Debug, Clone, Serialize)]
@@ -14,6 +15,12 @@ pub struct NoteEventPayload {
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkspaceEventPayload {
     pub key: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StickyEventPayload {
+    pub note_id: String,
 }
 
 pub fn emit_note_changed(app: &AppHandle, id: &str) {
@@ -42,5 +49,16 @@ pub fn emit_workspace_changed(app: &AppHandle, key: &str) {
 pub fn emit_app_will_quit(app: &AppHandle) {
     if let Err(err) = app.emit(APP_WILL_QUIT, ()) {
         eprintln!("Glass Notes: failed to emit {APP_WILL_QUIT}: {err}");
+    }
+}
+
+pub fn emit_sticky_changed(app: &AppHandle, note_id: &str) {
+    if let Err(err) = app.emit(
+        STICKY_CHANGED,
+        StickyEventPayload {
+            note_id: note_id.to_string(),
+        },
+    ) {
+        eprintln!("Glass Notes: failed to emit {STICKY_CHANGED} for '{note_id}': {err}");
     }
 }

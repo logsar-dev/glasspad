@@ -131,6 +131,11 @@ fn main() {
                 {
                     eprintln!("Glass Notes: failed to restore main window geometry: {err}");
                 }
+                if let Err(err) =
+                    windows::stickies::restore_stickies_on_launch(app.handle(), store.inner())
+                {
+                    eprintln!("Glass Notes: failed to restore sticky windows: {err}");
+                }
             }
 
             Ok(())
@@ -151,6 +156,14 @@ fn main() {
             commands::ready_to_quit,
             commands::get_main_window_state,
             commands::set_float_mode,
+            commands::list_stickies,
+            commands::get_sticky,
+            commands::open_sticky,
+            commands::update_sticky,
+            commands::close_sticky,
+            commands::get_stickies_only,
+            commands::set_stickies_only,
+            commands::show_main_window,
         ])
         .build(tauri::generate_context!());
 
@@ -198,9 +211,11 @@ fn main() {
         } => {
             if let Some(window) = app_handle.get_webview_window(&label) {
                 platform::handle_window_moved(&window);
-                if label == "main" {
-                    if let Some(store) = app_handle.try_state::<Arc<Store>>() {
+                if let Some(store) = app_handle.try_state::<Arc<Store>>() {
+                    if label == "main" {
                         windows::schedule_save_main_window_bounds(&window, store.inner());
+                    } else if windows::stickies::note_id_from_sticky_label(&label).is_some() {
+                        windows::stickies::schedule_save_sticky_bounds(&window, store.inner());
                     }
                 }
             }
@@ -210,12 +225,14 @@ fn main() {
             event: WindowEvent::Resized(_),
             ..
         } => {
-            if label == "main" {
-                if let (Some(window), Some(store)) = (
-                    app_handle.get_webview_window(&label),
-                    app_handle.try_state::<Arc<Store>>(),
-                ) {
+            if let (Some(window), Some(store)) = (
+                app_handle.get_webview_window(&label),
+                app_handle.try_state::<Arc<Store>>(),
+            ) {
+                if label == "main" {
                     windows::schedule_save_main_window_bounds(&window, store.inner());
+                } else if windows::stickies::note_id_from_sticky_label(&label).is_some() {
+                    windows::stickies::schedule_save_sticky_bounds(&window, store.inner());
                 }
             }
         }
@@ -225,6 +242,7 @@ fn main() {
             ..
         } => {
             platform::clear_window_state(&label);
+            windows::stickies::clear_sticky_debounce(&label);
             if quit_coordinator.mark_window_ready(&label) {
                 app_handle.exit(0);
             }

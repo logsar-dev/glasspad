@@ -3,6 +3,7 @@ pub mod derive;
 pub mod id;
 pub mod migrations;
 pub mod search;
+pub mod stickies;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ use crate::store::derive::{derive_preview, derive_title, detect_has_tasks};
 use crate::store::id::{new_uuid_v7, now_unix_ms};
 use crate::store::migrations::{apply_migrations, SCHEMA_VERSION_KEY};
 use crate::store::search::build_fts_prefix_query;
+pub use crate::store::stickies::StickyRecord;
 
 pub const DB_FILENAME: &str = "glassnotes.db";
 const WELCOME_SEEDED_KEY: &str = "welcome_seeded";
@@ -303,6 +305,9 @@ impl Store {
             return Err(format!("Note '{id}' not found"));
         }
 
+        // Remove any sticky row for the deleted note so it does not reopen on launch.
+        stickies::delete_sticky(&conn, id)?;
+
         Ok(())
     }
 
@@ -409,6 +414,26 @@ impl Store {
         };
         let conn = self.lock_conn()?;
         backups::run_daily_backup(&conn, app_data_dir)
+    }
+
+    pub fn list_stickies(&self) -> Result<Vec<StickyRecord>, String> {
+        let conn = self.lock_conn()?;
+        stickies::list_stickies(&conn)
+    }
+
+    pub fn get_sticky(&self, note_id: &str) -> Result<Option<StickyRecord>, String> {
+        let conn = self.lock_conn()?;
+        stickies::get_sticky(&conn, note_id)
+    }
+
+    pub fn upsert_sticky(&self, record: &StickyRecord) -> Result<StickyRecord, String> {
+        let conn = self.lock_conn()?;
+        stickies::upsert_sticky(&conn, record)
+    }
+
+    pub fn delete_sticky(&self, note_id: &str) -> Result<(), String> {
+        let conn = self.lock_conn()?;
+        stickies::delete_sticky(&conn, note_id)
     }
 }
 
@@ -801,5 +826,58 @@ mod tests {
         {
             let _ = (list_elapsed, search_elapsed);
         }
+    }
+
+    #[test]
+    fn sticky_rows_save_update_restore_and_clear_on_note_delete() {
+        let store = Store::open_in_memory().unwrap();
+        let note = store
+            .create_note(Some("# Sticky test\nBody line".into()))
+            .unwrap();
+
+        let initial = StickyRecord {
+            note_id: note.id.clone(),
+            monitor: "Built-in Retina Display:1512x982".to_string(),
+            x: Some(120),
+            y: Some(140),
+            w: Some(280),
+            h: Some(280),
+            tint: "AMBER".to_string(),
+            opacity: 1.5, // should clamp to 0.98
+            rolled_up: false,
+            on_top: true,
+            click_through: false,
+        };
+
+        let saved = store.upsert_sticky(&initial).unwrap();
+        assert_eq!(saved.tint, "amber");
+        assert!((saved.opacity - 0.98).abs() < f64::EPSILON);
+
+        let fetched = store.get_sticky(&note.id).unwrap().unwrap();
+        assert_eq!(fetched, saved);
+        assert_eq!(store.list_stickies().unwrap(), vec![saved.clone()]);
+
+        // Update geometry, roll-up, and invalid tint fallback.
+        let updated = store
+            .upsert_sticky(&StickyRecord {
+                tint: "unknown".to_string(),
+                opacity: 0.1, // clamps to 0.3
+                rolled_up: true,
+                on_top: false,
+                x: Some(300),
+                y: Some(220),
+                ..saved
+            })
+            .unwrap();
+        assert_eq!(updated.tint, "clear");
+        assert!((updated.opacity - 0.3).abs() < f64::EPSILON);
+        assert!(updated.rolled_up);
+        assert!(!updated.on_top);
+        assert_eq!(store.get_sticky(&note.id).unwrap(), Some(updated));
+
+        // Soft-deleting the note removes its sticky row.
+        store.delete_note(&note.id).unwrap();
+        assert!(store.get_sticky(&note.id).unwrap().is_none());
+        assert!(store.list_stickies().unwrap().is_empty());
     }
 }

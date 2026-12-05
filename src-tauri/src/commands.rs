@@ -5,8 +5,12 @@ use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::events;
 use crate::platform::{self, GlassStrength};
-use crate::store::{Note, NoteFilter, NoteListItem, Store};
-use crate::windows::{self, MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW};
+use crate::store::{Note, NoteFilter, NoteListItem, StickyRecord, Store};
+use crate::windows::{
+    self,
+    stickies::{self, StickyPatch},
+    MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW,
+};
 
 async fn run_store<T, F>(store: State<'_, Arc<Store>>, task: F) -> Result<T, String>
 where
@@ -92,6 +96,11 @@ pub async fn delete_note(
 ) -> Result<(), String> {
     let deleted_id = id.clone();
     run_store(store, move |s| s.delete_note(&deleted_id)).await?;
+    let app_for_close = app.clone();
+    let id_for_close = id.clone();
+    let _ = app.run_on_main_thread(move || {
+        stickies::close_sticky_window_if_open(&app_for_close, &id_for_close);
+    });
     events::emit_note_deleted(&app, &id);
     Ok(())
 }
@@ -164,4 +173,64 @@ pub fn set_float_mode(
     let next = windows::set_main_float_mode(&window, store.inner(), floating)?;
     events::emit_workspace_changed(&app, WORKSPACE_KEY_MAIN_WINDOW);
     Ok(next)
+}
+
+#[tauri::command]
+pub async fn list_stickies(store: State<'_, Arc<Store>>) -> Result<Vec<StickyRecord>, String> {
+    run_store(store, |s| s.list_stickies()).await
+}
+
+#[tauri::command]
+pub async fn get_sticky(
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+) -> Result<Option<StickyRecord>, String> {
+    run_store(store, move |s| s.get_sticky(&note_id)).await
+}
+
+#[tauri::command]
+pub fn open_sticky(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+) -> Result<StickyRecord, String> {
+    stickies::open_sticky(&app, store.inner(), &note_id)
+}
+
+#[tauri::command]
+pub fn update_sticky(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+    patch: StickyPatch,
+) -> Result<StickyRecord, String> {
+    stickies::update_sticky(&app, store.inner(), &note_id, patch)
+}
+
+#[tauri::command]
+pub fn close_sticky(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+) -> Result<(), String> {
+    stickies::close_sticky(&app, store.inner(), &note_id)
+}
+
+#[tauri::command]
+pub async fn get_stickies_only(store: State<'_, Arc<Store>>) -> Result<bool, String> {
+    run_store(store, |s| Ok(stickies::load_stickies_only(s))).await
+}
+
+#[tauri::command]
+pub fn set_stickies_only(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    enabled: bool,
+) -> Result<bool, String> {
+    stickies::set_stickies_only(&app, store.inner(), enabled)
+}
+
+#[tauri::command]
+pub fn show_main_window(app: AppHandle, store: State<'_, Arc<Store>>) -> Result<(), String> {
+    stickies::show_main_window(&app, store.inner())
 }

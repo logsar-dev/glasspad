@@ -1,5 +1,7 @@
 // Main window, float mode, quit coordination, and sticky windows.
 
+pub mod stickies;
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
