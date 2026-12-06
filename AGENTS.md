@@ -14,23 +14,12 @@ copied below.
 
 ## Current phase
 
-**Phases 4 to 7, back to back** (owner decision, 2026-12-05: finish quickly).
-Briefs: `docs/phases/phase-4.md` ... `phase-7.md`.
-
-Work through Phase 4, 5, 6 and 7 in order without waiting for the owner between
-them. For each phase:
-
-1. Build it on macOS, with tests, following its brief.
-2. All local checks pass; commit in small steps; push; CI green on both jobs.
-3. Mark it Done in the status table and write `docs/reports/phase-N.md`
-   (what was built, checks run, CI run link, decisions beyond the brief,
-   anything deferred to `windows-pass.md`).
-4. Append that phase's hand checks to `docs/reviews/mac-checklist.md`.
-
-Stop and report to the owner if a phase cannot get CI green, needs a decision
-the brief does not cover that would be hard to undo, or needs a new dependency
-not listed in this file. **Stop after Phase 7.** Phase 8 needs the owner's Apple
-Developer account and a final review.
+**Waiting for the owner before Phase 8** (macOS 1.0 release). Phases 4-7 are
+done and reviewed (`docs/reviews/phases-4-7-review.md`). Phase 8 starts when the
+owner says so, after the owner prerequisites at the top of the brief are done
+and `docs/reviews/mac-checklist.md` has been worked through. The repo is public, so
+CI is free and runs on every push; the owner signs and releases from the Mac. Brief: `docs/phases/phase-8.md` (step 0 holds the review
+follow-ups).
 
 ## Mac-first (owner decision, 2026-12-05)
 
@@ -70,9 +59,9 @@ until the owner says so. When a phase is finished, update the status table at th
 | Plugins | global-shortcut, autostart, dialog, fs, single-instance, updater, os |
 | Global hotkeys | Ctrl+Option+N / Ctrl+Alt+N new quick note; Ctrl+Option+S / Ctrl+Alt+S show or hide stickies |
 | Tests | Vitest (interface), cargo test (Rust), manual checklist per OS |
-| CI | GitHub Actions, macos-latest and windows-latest |
+| CI | GitHub Actions on every push (public repo, free), macos-latest and windows-latest |
 | Signing (Phase 8 only) | Apple Developer ID + notarization; Azure Trusted Signing |
-| Updates (Phase 8 only) | Tauri updater reading GitHub Releases |
+| Updates (Phase 8 only) | Tauri updater reading GitHub Releases on `logsar-dev/glasspad` (public) |
 
 Use the latest stable versions at setup time and keep them locked in
 `Cargo.lock` and `pnpm-lock.yaml`. Do not upgrade major versions without asking.
@@ -168,5 +157,5 @@ docs/phases/         one brief per phase
 | 4 | Float on Top | Done — CI green, see docs/reports/phase-4.md |
 | 5 | Sticky windows | Done — CI green, see docs/reports/phase-5.md |
 | 6 | System features | Done — CI green, see docs/reports/phase-6.md |
-| 7 | Backdrops and files | Built & locally verified — blocked on GitHub Actions billing (see docs/reports/phase-7.md) |
+| 7 | Backdrops and files | Done — locally verified; CI to re-run now the repo is public |
 | 8 | Hardening and 1.0 release | Not started |
