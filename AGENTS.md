@@ -16,8 +16,7 @@ copied below.
 
 **Waiting for the owner before Phase 8** (macOS 1.0 release). Phases 4-7 are
 done and reviewed (`docs/reviews/phases-4-7-review.md`). Phase 8 starts when the
-owner says so, after the owner prerequisites at the top of the brief are done
-and `docs/reviews/mac-checklist.md` has been worked through. The repo is public, so
+owner says so, after the updater key exists (`~/.tauri/glasspad.key`) and `docs/reviews/mac-checklist.md` has been worked through. The repo is public, so
 CI is free and runs on every push; the owner signs and releases from the Mac. Brief: `docs/phases/phase-8.md` (step 0 holds the review
 follow-ups).
 
@@ -60,7 +59,7 @@ until the owner says so. When a phase is finished, update the status table at th
 | Global hotkeys | Ctrl+Option+N / Ctrl+Alt+N new quick note; Ctrl+Option+S / Ctrl+Alt+S show or hide stickies |
 | Tests | Vitest (interface), cargo test (Rust), manual checklist per OS |
 | CI | GitHub Actions on every push (public repo, free), macos-latest and windows-latest |
-| Signing (Phase 8 only) | Apple Developer ID + notarization; Azure Trusted Signing |
+| Signing (Phase 8 only) | macOS: ad-hoc for 1.0.0 until Developer ID works, then Developer ID + notarization; Windows: Azure Trusted Signing (Windows pass) |
 | Updates (Phase 8 only) | Tauri updater reading GitHub Releases on `logsar-dev/glasspad` (public) |
 
 Use the latest stable versions at setup time and keep them locked in

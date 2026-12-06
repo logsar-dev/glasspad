@@ -10,7 +10,27 @@ owner's Mac** (signing secrets never go to GitHub) and published as GitHub
 Releases on `logsar-dev/glasspad` itself, where the updater can download them.
 Windows release work stays in `windows-pass.md`.
 
+## Signing mode (owner decision, 2026-12-06)
+
+The owner's Apple account cannot create a Developer ID certificate yet (Xcode
+reports "Account Holder only" on an individual plan; owner to contact Apple Developer Support).
+So the release script supports two modes and picks one automatically:
+
+- **Signed mode** — a "Developer ID Application" identity exists in the keychain:
+  sign, notarize, staple, verify (steps below).
+- **Ad-hoc mode** — no Developer ID identity: build with ad-hoc signing
+  (`signingIdentity: "-"`), skip notarization, print a clear warning. The app
+  runs on Apple Silicon and Intel; first launch needs
+  System Settings -> Privacy & Security -> Open Anyway. The Tauri updater still
+  works (it uses its own key). README gets a short "First launch" section with
+  those steps.
+
+Ship 1.0.0 in ad-hoc mode now. When Developer ID works, ship the next version in
+signed mode with no other changes.
+
 ## Owner prerequisites (owner does these; agents never see the secrets)
+
+Items 1 and 2 are only needed for signed mode.
 
 1. Developer ID Application certificate in the login keychain
    (Xcode -> Settings -> Accounts -> Manage Certificates -> + -> Developer ID Application).
@@ -58,7 +78,8 @@ Windows release work stays in `windows-pass.md`.
 
 ## Done when
 
-- [ ] A fresh download of the `.dmg` opens with no Gatekeeper warning.
+- [ ] Ad-hoc mode: a fresh download opens after one "Open Anyway"; signed mode:
+      opens with no Gatekeeper warning.
 - [ ] 1.0.0 updates itself to 1.0.1 and keeps all notes, stickies and settings.
 - [ ] No secret, key or password is in the repo, the script output or the logs.
 - [ ] `AGENTS.md` phase status updated; `docs/reports/phase-8.md` written.
