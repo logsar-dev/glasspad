@@ -14,11 +14,7 @@ copied below.
 
 ## Current phase
 
-**Waiting for the owner before Phase 8** (macOS 1.0 release). Phases 4-7 are
-done and reviewed (`docs/reviews/phases-4-7-review.md`). Phase 8 starts when the
-owner says so, after the updater key exists (`~/.tauri/glasspad.key`) and `docs/reviews/mac-checklist.md` has been worked through. The repo is public, so
-CI is free and runs on every push; the owner signs and releases from the Mac. Brief: `docs/phases/phase-8.md` (step 0 holds the review
-follow-ups).
+**Phase 8 implementation complete — ready for owner release** (`1.0.0` then `1.0.1` via `./scripts/release-macos.sh <version>`). CI is green on both macOS and Windows (`docs/reports/phase-8.md`). Windows release work stays in `docs/phases/windows-pass.md`.
 
 ## Mac-first (owner decision, 2026-12-05)
 
@@ -156,5 +152,5 @@ docs/phases/         one brief per phase
 | 4 | Float on Top | Done — CI green, see docs/reports/phase-4.md |
 | 5 | Sticky windows | Done — CI green, see docs/reports/phase-5.md |
 | 6 | System features | Done — CI green, see docs/reports/phase-6.md |
-| 7 | Backdrops and files | Done — locally verified; CI to re-run now the repo is public |
-| 8 | Hardening and 1.0 release | Not started |
+| 7 | Backdrops and files | Done — CI green (verified in Phase 8 run 47678674455), see docs/reports/phase-7.md |
+| 8 | Hardening and 1.0 release | Ready for owner release (`./scripts/release-macos.sh 1.0.0` -> `1.0.1`) — CI green, see docs/reports/phase-8.md |
