@@ -76,7 +76,7 @@ jobs:
         run: cargo test
 
       - name: Build unsigned Tauri app
-        run: pnpm tauri build ${{ matrix.tauri_args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: pnpm tauri build ${{ matrix.tauri_args }} --config src-tauri/tauri.ci.conf.json
 
       - name: Run 1,000-note release performance test
         working-directory: src-tauri
