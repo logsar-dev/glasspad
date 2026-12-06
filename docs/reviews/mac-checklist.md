@@ -45,3 +45,11 @@ underneath it. Agents: append the checks for each phase you finish.
 - [ ] Drag and drop `.md` / `.txt` files onto the main window: each becomes a new note with a count toast.
 - [ ] Import a workspace `.json` file via file picker and drag-and-drop: test both **Merge** (skips existing IDs) and **Replace everything** (creates a pre-import backup in `backups/`, restores identical notes, stickies, settings, and search works).
 - [ ] Try dropping an unsupported file or a file over 10 MB: clear error message appears and nothing changes.
+
+## Phase 8 — Hardening and macOS 1.0 release
+- [ ] Open Settings → About (and menu bar → About Glass Notes): shows the current version, clickable GitHub Releases link opens in browser, and "Check for updates" runs cleanly.
+- [ ] After a workspace `.json` Replace or Merge import, open sticky windows immediately refresh with the imported text; running 4+ Replace imports keeps only the newest 3 `glassnotes-pre-import-*.db` files in `backups/`.
+- [ ] Run `./scripts/release-macos.sh 1.0.0` (ad-hoc mode until Developer ID works): builds universal `.dmg` + `.app.tar.gz` + `.sig` + `latest.json` and publishes GitHub Release `v1.0.0`.
+- [ ] Fresh download of `Glass-Notes-1.0.0-universal.dmg`: installs to Applications and opens cleanly (after one System Settings → Privacy & Security → Open Anyway in ad-hoc mode, or with no Gatekeeper warning in signed mode).
+- [ ] Create notes, pop out a sticky, and tweak settings in `1.0.0`; then run `./scripts/release-macos.sh 1.0.1`.
+- [ ] In `1.0.0`, trigger "Check for updates" (or relaunch): update prompt asks before installing; clicking "Install & Restart" upgrades to `1.0.1` and preserves all notes, stickies, and settings.
