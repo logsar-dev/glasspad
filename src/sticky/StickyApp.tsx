@@ -13,6 +13,7 @@ import {
   EVENT_APP_WILL_QUIT,
   EVENT_NOTE_CHANGED,
   EVENT_NOTE_DELETED,
+  EVENT_NOTES_RELOADED,
   EVENT_STICKY_CHANGED,
   EVENT_WORKSPACE_CHANGED,
   MAX_SURFACE_OPACITY,
@@ -239,6 +240,35 @@ export function StickyApp({ noteId }: StickyAppProps) {
           u5();
         } else {
           unlisteners.push(u5);
+        }
+
+        const u7 = await listen(EVENT_NOTES_RELOADED, () => {
+          void Promise.all([
+            storeApi.getNote(noteId),
+            storeApi.getSticky(noteId),
+          ])
+            .then(([updatedNote, updatedSticky]) => {
+              if (disposed) {
+                return;
+              }
+              if (updatedNote && updatedNote.deleted_at === null) {
+                setNote((prev) => {
+                  if (dirtyRef.current && prev !== null) {
+                    return { ...updatedNote, body: prev.body };
+                  }
+                  return updatedNote;
+                });
+              }
+              if (updatedSticky) {
+                setSticky(updatedSticky);
+              }
+            })
+            .catch(() => {});
+        });
+        if (disposed) {
+          u7();
+        } else {
+          unlisteners.push(u7);
         }
 
         const win = getCurrentWindow();

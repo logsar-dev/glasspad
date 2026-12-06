@@ -7,6 +7,7 @@ use rusqlite::Connection;
 
 pub const BACKUPS_DIR_NAME: &str = "backups";
 pub const MAX_BACKUPS_TO_KEEP: usize = 7;
+pub const MAX_PRE_IMPORT_BACKUPS_TO_KEEP: usize = 3;
 
 const BACKUP_PREFIX: &str = "glassnotes-";
 const BACKUP_SUFFIX: &str = ".db";
@@ -57,7 +58,56 @@ pub fn create_timestamped_backup(
     fs::rename(&tmp_path, &target_path)
         .map_err(|err| format!("Failed to finalize pre-import backup file: {err}"))?;
 
+    prune_timestamped_backups(&backups_dir, tag, MAX_PRE_IMPORT_BACKUPS_TO_KEEP)?;
+
     Ok(target_path)
+}
+
+pub fn prune_timestamped_backups(
+    backups_dir: &Path,
+    tag: &str,
+    max_backups: usize,
+) -> Result<(), String> {
+    let prefix = format!("{BACKUP_PREFIX}{tag}-");
+    let mut matched: Vec<(i64, PathBuf)> = Vec::new();
+
+    for entry in fs::read_dir(backups_dir)
+        .map_err(|err| format!("Failed to read backups directory: {err}"))?
+    {
+        let entry = entry.map_err(|err| format!("Failed to read backup entry: {err}"))?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Some(ts_str) = name
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.strip_suffix(BACKUP_SUFFIX))
+        else {
+            continue;
+        };
+        if let Ok(ts) = ts_str.parse::<i64>() {
+            matched.push((ts, path));
+        }
+    }
+
+    matched.sort_by_key(|(ts, _)| *ts);
+
+    if matched.len() > max_backups {
+        let to_remove = matched.len() - max_backups;
+        for (_, path) in matched.into_iter().take(to_remove) {
+            fs::remove_file(&path).map_err(|err| {
+                format!(
+                    "Failed to delete old {tag} backup '{}': {err}",
+                    path.display()
+                )
+            })?;
+        }
+    }
+
+    Ok(())
 }
 
 pub fn run_backup_for_date(

@@ -106,6 +106,19 @@ export interface BackdropImageInfo {
   dataUrl: string;
 }
 
+export interface AppInfo {
+  name: string;
+  version: string;
+  releasesUrl: string;
+}
+
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  body: string | null;
+  date: string | null;
+}
+
 export interface StickyEventPayload {
   noteId: string;
 }
@@ -125,11 +138,14 @@ export interface WorkspaceEventPayload {
 
 export const EVENT_NOTE_CHANGED = "note:changed";
 export const EVENT_NOTE_DELETED = "note:deleted";
+export const EVENT_NOTES_RELOADED = "notes:reloaded";
 export const EVENT_WORKSPACE_CHANGED = "workspace:changed";
 export const EVENT_STICKY_CHANGED = "sticky:changed";
 export const EVENT_APP_WILL_QUIT = "app:will-quit";
 export const EVENT_APP_OPEN_NOTE = "app:open-note";
 export const EVENT_APP_OPEN_SETTINGS = "app:open-settings";
+export const EVENT_APP_OPEN_ABOUT = "app:open-about";
+export const EVENT_APP_UPDATE_AVAILABLE = "app:update-available";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";

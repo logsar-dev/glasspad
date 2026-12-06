@@ -3,11 +3,14 @@ use tauri::{AppHandle, Emitter};
 
 pub const NOTE_CHANGED: &str = "note:changed";
 pub const NOTE_DELETED: &str = "note:deleted";
+pub const NOTES_RELOADED: &str = "notes:reloaded";
 pub const WORKSPACE_CHANGED: &str = "workspace:changed";
 pub const STICKY_CHANGED: &str = "sticky:changed";
 pub const APP_WILL_QUIT: &str = "app:will-quit";
 pub const APP_OPEN_NOTE: &str = "app:open-note";
 pub const APP_OPEN_SETTINGS: &str = "app:open-settings";
+pub const APP_OPEN_ABOUT: &str = "app:open-about";
+pub const APP_UPDATE_AVAILABLE: &str = "app:update-available";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NoteEventPayload {
@@ -74,5 +77,17 @@ pub fn emit_open_note(app: &AppHandle, id: &str) {
 pub fn emit_open_settings(app: &AppHandle) {
     if let Err(err) = app.emit(APP_OPEN_SETTINGS, ()) {
         eprintln!("Glass Notes: failed to emit {APP_OPEN_SETTINGS}: {err}");
+    }
+}
+
+pub fn emit_notes_reloaded(app: &AppHandle) {
+    if let Err(err) = app.emit(NOTES_RELOADED, ()) {
+        eprintln!("Glass Notes: failed to emit {NOTES_RELOADED}: {err}");
+    }
+}
+
+pub fn emit_open_about(app: &AppHandle) {
+    if let Err(err) = app.emit(APP_OPEN_ABOUT, ()) {
+        eprintln!("Glass Notes: failed to emit {APP_OPEN_ABOUT}: {err}");
     }
 }

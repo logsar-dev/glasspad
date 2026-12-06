@@ -13,6 +13,7 @@ use crate::io::{
 };
 use crate::platform::{self, GlassStrength};
 use crate::store::{Note, NoteFilter, NoteListItem, StickyRecord, Store};
+use crate::updater::{self, AppInfo, UpdateInfo};
 use crate::windows::{
     self,
     hotkeys::{self, HotkeyConfig, HotkeyStatus},
@@ -507,6 +508,14 @@ pub async fn import_workspace_json(
         events::emit_workspace_changed(&app, key);
     }
 
+    // Broadcast note updates so open stickies and other windows refresh immediately.
+    if let Ok(active_notes) = run_store(store, |s| s.list_all_active_notes()).await {
+        for note in active_notes {
+            events::emit_note_changed(&app, &note.id);
+        }
+    }
+    events::emit_notes_reloaded(&app);
+
     Ok(summary)
 }
 
@@ -571,4 +580,24 @@ pub async fn read_backdrop_image(
         io::read_backdrop_image_data_url(dir, &filename)
     })
     .await
+}
+
+#[tauri::command]
+pub fn get_app_info() -> AppInfo {
+    updater::app_info()
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    platform::open_url(&url)
+}
+
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    updater::check_for_update(&app).await
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    updater::install_available_update(&app).await
 }

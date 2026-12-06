@@ -4,6 +4,7 @@ import { useSettingsStore, WORKSPACE_KEY_SETTINGS } from "./settingsStore";
 import {
   EVENT_NOTE_CHANGED,
   EVENT_NOTE_DELETED,
+  EVENT_NOTES_RELOADED,
   EVENT_WORKSPACE_CHANGED,
   type NoteEventPayload,
   type WorkspaceEventPayload,
@@ -25,6 +26,9 @@ export function subscribeStoreEvents(): () => void {
       }),
       listen<NoteEventPayload>(EVENT_NOTE_DELETED, (event) => {
         useNotesStore.getState().handleNoteDeleted(event.payload.id);
+      }),
+      listen(EVENT_NOTES_RELOADED, () => {
+        void useNotesStore.getState().hydrate();
       }),
       listen<WorkspaceEventPayload>(EVENT_WORKSPACE_CHANGED, (event) => {
         const key = event.payload.key;

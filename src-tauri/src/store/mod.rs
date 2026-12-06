@@ -27,20 +27,27 @@ const WELCOME_NOTE_BODY: &str = "# Welcome to Glass Notes
 
 Your frosted-glass notepad that stays out of your way until you need it.
 
-## Basics
+## Getting Started
 - Notes are stored locally as plain **Markdown** and autosaved automatically.
 - Click checkboxes right inside your notes:
-  - [ ] Try creating a new note (`Cmd/Ctrl+N`)
-  - [ ] Search across your notes (`Cmd/Ctrl+F`)
-  - [ ] Collapse or expand the sidebar (`Cmd/Ctrl+\\`)
+  - [ ] Create a new note (`Cmd/Ctrl+N`)
+  - [ ] Float the main window above other apps (`Cmd/Ctrl+Shift+F`)
+  - [ ] Pop a note out as a tinted sticky window (`Cmd/Ctrl+Shift+S`)
+  - [ ] Drag and drop `.md`, `.txt`, `.json`, or a backdrop image onto this window
   - [x] Open Glass Notes for the first time
 
 ## Shortcuts
 - `Cmd/Ctrl+N` — New note
 - `Cmd/Ctrl+W` — Close active tab
 - `Cmd/Ctrl+F` — Focus search
+- `Cmd/Ctrl+\\` — Show or hide sidebar
+- `Cmd/Ctrl+,` — Open Settings
 - `Cmd/Ctrl+Shift+P` — Pin or unpin the active note
+- `Cmd/Ctrl+Shift+F` — Float on Top
+- `Cmd/Ctrl+Shift+S` — Pop out as sticky
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` — Switch tabs
+- `Ctrl+Option+N` (`Ctrl+Alt+N` on Windows) — Global quick sticky note
+- `Ctrl+Option+S` (`Ctrl+Alt+S` on Windows) — Global show or hide all stickies
 ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1179,5 +1186,47 @@ mod tests {
         store.delete_note(&note.id).unwrap();
         assert!(store.get_sticky(&note.id).unwrap().is_none());
         assert!(store.list_stickies().unwrap().is_empty());
+    }
+
+    #[test]
+    fn prunes_pre_import_backups_to_newest_three_without_touching_daily_backups() {
+        let dir = make_temp_dir("pre-import-pruning");
+        let store = Store::open(&dir).unwrap();
+        store.create_note(Some("Backup subject".into())).unwrap();
+
+        let backups_dir = dir.join(backups::BACKUPS_DIR_NAME);
+        {
+            let conn = store.lock_conn().unwrap();
+            backups::run_backup_for_date(
+                &conn,
+                &backups_dir,
+                "2026-12-06",
+                backups::MAX_BACKUPS_TO_KEEP,
+            )
+            .unwrap();
+
+            for ts in [1001_i64, 1002, 1003, 1004, 1005] {
+                backups::create_timestamped_backup(&conn, &dir, "pre-import", ts).unwrap();
+            }
+        }
+
+        let mut remaining: Vec<String> = fs::read_dir(&backups_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        remaining.sort();
+
+        assert_eq!(
+            remaining,
+            vec![
+                "glassnotes-2026-12-06.db",
+                "glassnotes-pre-import-1003.db",
+                "glassnotes-pre-import-1004.db",
+                "glassnotes-pre-import-1005.db",
+            ]
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
