@@ -11,8 +11,10 @@ import { Toast } from "../components/Toast";
 import { MarkdownEditor } from "../editor";
 import {
   applySettingsToDocument,
+  EVENT_APP_OPEN_ABOUT,
   EVENT_APP_OPEN_NOTE,
   EVENT_APP_OPEN_SETTINGS,
+  EVENT_APP_UPDATE_AVAILABLE,
   EVENT_APP_WILL_QUIT,
   EVENT_WORKSPACE_CHANGED,
   storeApi,
@@ -20,7 +22,9 @@ import {
   useNotesStore,
   useSettingsStore,
   WORKSPACE_KEY_MAIN_WINDOW,
+  type AppInfo,
   type NoteEventPayload,
+  type UpdateInfo,
   type WorkspaceEventPayload,
   type WorkspaceImportMode,
   type WorkspaceInspection,
@@ -83,6 +87,13 @@ export function App() {
   const [pendingWorkspaceImport, setPendingWorkspaceImport] =
     useState<WorkspaceInspection | null>(null);
   const [infoToast, setInfoToast] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(
+    null,
+  );
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
 
   const flushEditorRef = useRef<(() => Promise<void>) | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -112,6 +123,17 @@ export function App() {
     let unlistenMainWin: (() => void) | null = null;
     let unlistenOpenNote: (() => void) | null = null;
     let unlistenOpenSettings: (() => void) | null = null;
+    let unlistenOpenAbout: (() => void) | null = null;
+    let unlistenUpdateAvailable: (() => void) | null = null;
+
+    void storeApi
+      .getAppInfo()
+      .then((info) => {
+        if (!disposed) {
+          setAppInfo(info);
+        }
+      })
+      .catch(() => {});
     void listen<WorkspaceEventPayload>(EVENT_WORKSPACE_CHANGED, (event) => {
       if (event.payload.key === WORKSPACE_KEY_MAIN_WINDOW) {
         void storeApi
@@ -160,6 +182,31 @@ export function App() {
       })
       .catch(() => {});
 
+    void listen(EVENT_APP_OPEN_ABOUT, () => {
+      setSettingsOpen(false);
+      setAboutOpen(true);
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenOpenAbout = unlisten;
+        }
+      })
+      .catch(() => {});
+
+    void listen<UpdateInfo>(EVENT_APP_UPDATE_AVAILABLE, (event) => {
+      setAvailableUpdate(event.payload);
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenUpdateAvailable = unlisten;
+        }
+      })
+      .catch(() => {});
+
     return () => {
       disposed = true;
       if (unlistenMainWin) {
@@ -170,6 +217,12 @@ export function App() {
       }
       if (unlistenOpenSettings) {
         unlistenOpenSettings();
+      }
+      if (unlistenOpenAbout) {
+        unlistenOpenAbout();
+      }
+      if (unlistenUpdateAvailable) {
+        unlistenUpdateAvailable();
       }
       unsubscribe();
     };
@@ -558,6 +611,35 @@ export function App() {
       }
     };
   }, [handleIncomingFilePaths]);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    setFloatError(null);
+    setCheckingUpdates(true);
+    try {
+      const update = await storeApi.checkForUpdates();
+      if (update) {
+        setAvailableUpdate(update);
+      } else {
+        setInfoToast("Glass Notes is up to date");
+      }
+    } catch (err) {
+      setFloatError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    setFloatError(null);
+    setInstallingUpdate(true);
+    try {
+      await flushEditor();
+      await storeApi.installUpdate();
+    } catch (err) {
+      setInstallingUpdate(false);
+      setFloatError(err instanceof Error ? err.message : String(err));
+    }
+  }, [flushEditor]);
 
   const handleToggleFloat = useCallback(async () => {
     setFloatError(null);
@@ -993,6 +1075,14 @@ export function App() {
           onImportFiles={() => {
             void handlePickImportFiles();
           }}
+          onCheckForUpdates={() => {
+            setSettingsOpen(false);
+            void handleCheckForUpdates();
+          }}
+          onOpenAbout={() => {
+            setSettingsOpen(false);
+            setAboutOpen(true);
+          }}
           onResetDefaults={() => {
             void resetSettings();
           }}
@@ -1000,6 +1090,111 @@ export function App() {
             setSettingsOpen(false);
           }}
         />
+      )}
+
+      {aboutOpen && (
+        <div
+          className={styles.modalScrim}
+          role="dialog"
+          aria-modal="true"
+          aria-label="About Glass Notes"
+        >
+          <div className={styles.modalCard}>
+            <h3 className={styles.modalTitle}>
+              {appInfo?.name ?? "Glass Notes"}
+            </h3>
+            <p className={styles.modalMeta}>
+              Version {appInfo?.version ?? "1.0.0"}
+            </p>
+            <p className={styles.modalCopy}>
+              A frosted-glass notepad with floating sticky-note windows and
+              local Markdown storage.
+            </p>
+            <button
+              type="button"
+              className={styles.modalLink}
+              onClick={() => {
+                const url =
+                  appInfo?.releasesUrl ??
+                  "https://github.com/logsar-dev/glasspad/releases";
+                void storeApi.openExternalUrl(url).catch((err) => {
+                  setFloatError(
+                    err instanceof Error ? err.message : String(err),
+                  );
+                });
+              }}
+            >
+              View releases on GitHub
+            </button>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.modalButton}
+                disabled={checkingUpdates}
+                onClick={() => {
+                  void handleCheckForUpdates();
+                }}
+              >
+                {checkingUpdates ? "Checking..." : "Check for updates"}
+              </button>
+              <button
+                type="button"
+                className={`${styles.modalButton} ${styles.modalButtonPrimary}`}
+                onClick={() => {
+                  setAboutOpen(false);
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {availableUpdate !== null && (
+        <div
+          className={styles.modalScrim}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Update available"
+        >
+          <div className={styles.modalCard}>
+            <h3 className={styles.modalTitle}>
+              Glass Notes {availableUpdate.version} is available
+            </h3>
+            <p className={styles.modalMeta}>
+              Current version: {availableUpdate.currentVersion}
+            </p>
+            {availableUpdate.body && (
+              <pre className={styles.releaseNotes}>{availableUpdate.body}</pre>
+            )}
+            <p className={styles.modalCopy}>
+              Your notes, stickies, and settings are preserved when updating.
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.modalButton}
+                disabled={installingUpdate}
+                onClick={() => {
+                  setAvailableUpdate(null);
+                }}
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                className={`${styles.modalButton} ${styles.modalButtonPrimary}`}
+                disabled={installingUpdate}
+                onClick={() => {
+                  void handleInstallUpdate();
+                }}
+              >
+                {installingUpdate ? "Installing..." : "Install & Restart"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {deletedToast !== null ? (

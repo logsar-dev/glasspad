@@ -165,6 +165,14 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
 }
 
+pub fn open_url(url: &str) -> Result<(), String> {
+    Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("Failed to open URL '{url}': {err}"))
+}
+
 pub fn set_dock_visible(_app: &AppHandle, _visible: bool) -> Result<(), String> {
     Ok(())
 }

@@ -185,6 +185,29 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
     }
 }
 
+pub fn open_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("Only https:// links can be opened.".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        macos::open_url(trimmed)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::open_url(trimmed)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = trimmed;
+        Err("Opening links is only supported on macOS and Windows".to_string())
+    }
+}
+
 /// Shows or hides the Dock icon on macOS (`ActivationPolicy::Regular` vs
 /// `Accessory`). No-op on Windows.
 pub fn set_dock_visible(app: &AppHandle, visible: bool) -> Result<(), String> {

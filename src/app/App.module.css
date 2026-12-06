@@ -215,3 +215,35 @@
   border-color: rgba(255, 95, 87, 0.45);
   color: var(--text-error);
 }
+
+.modalLink {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.modalMeta {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.releaseNotes {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface-tint-control);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+}

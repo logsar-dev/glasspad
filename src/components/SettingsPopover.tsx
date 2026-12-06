@@ -58,6 +58,8 @@ export interface SettingsPopoverProps {
   onExportAllNotes: () => void;
   onExportWorkspace: () => void;
   onImportFiles: () => void;
+  onCheckForUpdates: () => void;
+  onOpenAbout: () => void;
   onResetDefaults: () => void;
   onClose: () => void;
 }
@@ -72,6 +74,8 @@ export function SettingsPopover({
   onExportAllNotes,
   onExportWorkspace,
   onImportFiles,
+  onCheckForUpdates,
+  onOpenAbout,
   onResetDefaults,
   onClose,
 }: SettingsPopoverProps) {
@@ -693,6 +697,22 @@ export function SettingsPopover({
       </div>
 
       <div className={styles.footer}>
+        <div className={styles.footerLinks}>
+          <button
+            type="button"
+            className={styles.resetButton}
+            onClick={onOpenAbout}
+          >
+            About
+          </button>
+          <button
+            type="button"
+            className={styles.resetButton}
+            onClick={onCheckForUpdates}
+          >
+            Check updates
+          </button>
+        </div>
         <button
           type="button"
           className={styles.resetButton}
@@ -707,7 +727,7 @@ export function SettingsPopover({
             onResetDefaults();
           }}
         >
-          Reset to defaults
+          Reset
         </button>
       </div>
     </div>

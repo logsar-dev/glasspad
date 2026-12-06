@@ -220,6 +220,14 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to open folder '{}': {err}", path.display()))
 }
 
+pub fn open_url(url: &str) -> Result<(), String> {
+    Command::new("open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("Failed to open URL '{url}': {err}"))
+}
+
 pub fn handle_window_moved(_window: &WebviewWindow) {}
 
 pub fn clear_window_state(label: &str) {

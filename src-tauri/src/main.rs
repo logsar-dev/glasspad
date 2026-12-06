@@ -6,6 +6,7 @@ mod events;
 mod io;
 mod platform;
 mod store;
+mod updater;
 mod windows;
 
 use std::path::Path;
@@ -175,6 +176,8 @@ fn main() {
                 }
             }
 
+            updater::start_background_update_checker(app.handle().clone());
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -216,6 +219,10 @@ fn main() {
             commands::pick_backdrop_image_dialog,
             commands::import_backdrop_image,
             commands::read_backdrop_image,
+            commands::get_app_info,
+            commands::open_external_url,
+            commands::check_for_updates,
+            commands::install_update,
         ])
         .build(tauri::generate_context!());
 

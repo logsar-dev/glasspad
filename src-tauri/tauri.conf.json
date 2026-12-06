@@ -31,7 +31,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -42,8 +42,10 @@
   },
   "plugins": {
     "updater": {
-      "endpoints": [],
-      "pubkey": ""
+      "endpoints": [
+        "https://github.com/logsar-dev/glasspad/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEwNjY2NTA0MEQ1QTA4RTMKUldUakNGb05CR1Ztb09ia0w3b2tjaGZrcjN5WUE2WFJPUHVISHVqcjNLdFE5MGtaaVVwYWpCV0sK"
     }
   }
 }

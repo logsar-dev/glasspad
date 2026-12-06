@@ -18,6 +18,7 @@ const MENU_NEW_NOTE: &str = "tray-new-note";
 const MENU_TOGGLE_STICKIES: &str = "tray-toggle-stickies";
 const MENU_STICKIES_ONLY: &str = "tray-stickies-only";
 const MENU_SETTINGS: &str = "tray-settings";
+const MENU_ABOUT: &str = "tray-about";
 const MENU_QUIT: &str = "tray-quit";
 
 pub fn format_tray_note_title(title: &str) -> String {
@@ -92,6 +93,11 @@ pub fn build_tray_menu(app: &AppHandle, store: &Store) -> Result<Menu<Wry>, Stri
         .map_err(|err| format!("Failed to build Settings tray item: {err}"))?;
     menu.append(&settings)
         .map_err(|err| format!("Failed to append Settings tray item: {err}"))?;
+
+    let about = MenuItem::with_id(app, MENU_ABOUT, "About Glass Notes", true, None::<&str>)
+        .map_err(|err| format!("Failed to build About tray item: {err}"))?;
+    menu.append(&about)
+        .map_err(|err| format!("Failed to append About tray item: {err}"))?;
 
     let sep2 = PredefinedMenuItem::separator(app)
         .map_err(|err| format!("Failed to build tray separator: {err}"))?;
@@ -187,6 +193,11 @@ fn handle_tray_menu_event(app: &AppHandle, id: &str) {
         MENU_SETTINGS => {
             let _ = stickies::show_main_window(app, store.inner());
             events::emit_open_settings(app);
+            refresh_tray_menu(app);
+        }
+        MENU_ABOUT => {
+            let _ = stickies::show_main_window(app, store.inner());
+            events::emit_open_about(app);
             refresh_tray_menu(app);
         }
         MENU_QUIT => {

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GlassStrength } from "../theme/tokens";
 import type {
+  AppInfo,
   BackdropImageInfo,
   HotkeyConfig,
   HotkeyStatus,
@@ -12,6 +13,7 @@ import type {
   NoteListItem,
   StickyPatch,
   StickyRecord,
+  UpdateInfo,
   WorkspaceImportMode,
   WorkspaceInspection,
 } from "./types";
@@ -192,4 +194,20 @@ export async function importBackdropImage(
 
 export async function readBackdropImage(filename: string): Promise<string> {
   return invoke<string>("read_backdrop_image", { filename });
+}
+
+export async function getAppInfo(): Promise<AppInfo> {
+  return invoke<AppInfo>("get_app_info");
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  await invoke<void>("open_external_url", { url });
+}
+
+export async function checkForUpdates(): Promise<UpdateInfo | null> {
+  return invoke<UpdateInfo | null>("check_for_updates");
+}
+
+export async function installUpdate(): Promise<void> {
+  await invoke<void>("install_update");
 }
