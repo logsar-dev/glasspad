@@ -18,5 +18,8 @@ Read `AGENTS.md` first. Starts only when the owner says so, after macOS 1.0 ship
 - [ ] Phase 7: drag-and-drop import on Windows.
 - [ ] Phase 8 (Windows half): Azure Trusted Signing, signed NSIS installer,
       updater on Windows, full manual QA checklist on a real Windows PC.
+- [ ] Feature 1.1.0 (Menu bar notes panel): left-click tray icon opens panel
+      above bottom taskbar; right-click keeps native tray menu; blur/Esc/second
+      click dismisses; clicking a note opens a sticky without raising main window.
 
 Agents: add any Windows item you defer during a phase to this list.

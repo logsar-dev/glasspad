@@ -53,3 +53,13 @@ underneath it. Agents: append the checks for each phase you finish.
 - [ ] Fresh download of `Glass-Notes-1.0.0-universal.dmg`: installs to Applications and opens cleanly (after one System Settings → Privacy & Security → Open Anyway in ad-hoc mode, or with no Gatekeeper warning in signed mode).
 - [ ] Create notes, pop out a sticky, and tweak settings in `1.0.0`; then run `./scripts/release-macos.sh 1.0.1`.
 - [ ] In `1.0.0`, trigger "Check for updates" (or relaunch): update prompt asks before installing; clicking "Install & Restart" upgrades to `1.0.1` and preserves all notes, stickies, and settings.
+
+## Feature — Menu bar notes panel (1.1.0)
+- [ ] Left-click the menu bar icon: frosted-glass panel (`320 x 460`, rounded `12 px`) opens directly under the icon in under 150 ms with focus in the search box; right-click (or Control-click) shows the existing native tray menu unchanged.
+- [ ] Close the panel by pressing Esc, clicking outside, and clicking the menu bar icon a second time (must not immediately reopen).
+- [ ] Open the panel over a full-screen app (e.g. full-screen Safari) and across macOS Spaces: panel appears above the full-screen app, accepts typing, and does not pull the main window forward.
+- [ ] Type in the search box: filters notes cleanly (shows "No matches" when nothing matches); clear search returns Pinned (when present) then Recent newest-first with relative timestamps ("2m", "3h", "Yesterday", "Dec 4") and tint dots on open stickies.
+- [ ] Use Up/Down arrow keys and Enter to open a note as a sticky beside the panel / under the menu bar; verify the panel closes and the main window stays hidden/behind.
+- [ ] Click **New note** (and test Cmd+N inside the panel): creates a new note, opens it as a sticky with the cursor ready to type, and closes the panel.
+- [ ] Right-click a row in the panel: test Pin/Unpin, Open in main window, and Delete (with Undo restoring the note).
+- [ ] Edit or delete a note in a sticky while the panel is open: panel list and tint dots update live.
