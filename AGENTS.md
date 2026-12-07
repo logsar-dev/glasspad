@@ -14,10 +14,10 @@ copied below.
 
 ## Current phase
 
-**Feature — Menu bar notes panel (1.1.0).** Brief:
-`docs/phases/feature-menubar-notes.md`. macOS 1.0 is released; this is the first
-post-1.0 feature. Build, test, push, CI green, write the report, then stop.
-The owner runs the release script.
+**Hotfix — crash when closing floating windows.** Brief:
+`docs/phases/hotfix-panel-crash.md`. The menu bar panel (1.1.0) is built and
+reviewed; this hotfix must land before the owner releases 1.1.0. Build, test,
+push, CI green, write the report, then stop.
 
 ## Mac-first (owner decision, 2026-12-05)
 

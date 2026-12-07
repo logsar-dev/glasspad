@@ -357,8 +357,14 @@ fn spawn_sticky_window(
         .transparent(true)
         .decorations(false)
         .shadow(true)
+        .accept_first_mouse(true)
+        .visible(false)
         .build()
         .map_err(|err| format!("Failed to create sticky window '{label}': {err}"))?;
+
+    if let Err(err) = platform::prepare_panel(&win) {
+        eprintln!("Glass Notes: failed to prepare sticky panel '{label}': {err}");
+    }
 
     let (glass_strength, hide_screen_sharing) = match store.get_workspace("settings") {
         Ok(settings) => (
@@ -388,6 +394,7 @@ fn spawn_sticky_window(
     }
 
     let _ = win.set_position(LogicalPosition::new(f64::from(rect.x), f64::from(rect.y)));
+    let _ = win.show();
 
     Ok(win)
 }
@@ -495,6 +502,8 @@ pub fn open_sticky_near_anchor(
     };
 
     if app.get_webview_window(&label).is_none() {
+        // Clear any stale platform panel tracking before reusing `sticky-<id>`.
+        platform::clear_window_state(&label);
         let win = spawn_sticky_window(app, store, &note.title, &record, rect)?;
         if record.on_top {
             let _ = platform::focus_floating_window(&win);
@@ -573,7 +582,9 @@ pub fn close_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<(),
     store.delete_sticky(note_id)?;
     let label = sticky_label_for_note(note_id);
     if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.destroy();
+        crate::windows::close_window_safely(&win)?;
+    } else {
+        platform::clear_window_state(&label);
     }
     events::emit_sticky_changed(app, note_id);
     Ok(())
@@ -584,7 +595,9 @@ pub fn close_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<(),
 pub fn close_sticky_window_if_open(app: &AppHandle, note_id: &str) {
     let label = sticky_label_for_note(note_id);
     if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.destroy();
+        let _ = crate::windows::close_window_safely(&win);
+    } else {
+        platform::clear_window_state(&label);
     }
     events::emit_sticky_changed(app, note_id);
 }
@@ -670,14 +683,15 @@ pub fn load_stickies_only(store: &Store) -> bool {
 
 pub fn set_stickies_only(app: &AppHandle, store: &Store, enabled: bool) -> Result<bool, String> {
     store.set_workspace(WORKSPACE_KEY_STICKIES_ONLY, &json!(enabled))?;
-    if let Some(main_window) = app.get_webview_window("main") {
-        if enabled {
+    if enabled {
+        if let Some(main_window) = app.get_webview_window("main") {
             let _ = main_window.hide();
-        } else {
-            let _ = main_window.show();
-            let _ = main_window.unminimize();
-            let _ = main_window.set_focus();
         }
+    } else {
+        let main_window = crate::windows::ensure_main_window(app, store)?;
+        let _ = main_window.show();
+        let _ = main_window.unminimize();
+        let _ = main_window.set_focus();
     }
     events::emit_workspace_changed(app, WORKSPACE_KEY_STICKIES_ONLY);
     Ok(enabled)
@@ -829,7 +843,7 @@ pub fn reconcile_stickies_after_import(
         for (label, note_id) in open_sticky_labels {
             if !desired_ids.contains(note_id.as_str()) {
                 if let Some(win) = app.get_webview_window(&label) {
-                    let _ = win.destroy();
+                    let _ = crate::windows::close_window_safely(&win);
                 }
             }
         }

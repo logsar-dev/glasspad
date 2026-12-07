@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -10,6 +10,7 @@ use window_vibrancy::{apply_acrylic, apply_blur, clear_acrylic, clear_blur};
 
 use super::GlassStrength;
 
+const APP_IDENTIFIER: &str = "app.glassnotes.desktop";
 const WINDOWS_11_MIN_BUILD: u64 = 22000;
 const DRAG_RESTORE_DELAY: Duration = Duration::from_millis(150);
 
@@ -23,8 +24,20 @@ struct WindowGlassState {
 static WINDOW_STATES: LazyLock<Mutex<HashMap<String, WindowGlassState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+pub fn default_app_data_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|appdata| PathBuf::from(appdata).join(APP_IDENTIFIER))
+}
+
 pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
+}
+
+pub fn prepare_panel(_window: &WebviewWindow) -> Result<(), String> {
+    Ok(())
+}
+
+pub fn release_panel(_window: &WebviewWindow) -> Result<(), String> {
+    Ok(())
 }
 
 pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String> {
@@ -101,6 +114,10 @@ pub fn handle_window_moved(window: &WebviewWindow) {
             let _ = apply_effect_only(&win, strength_to_restore);
         }
     });
+}
+
+pub fn is_reopen_without_visible_windows(_event: &tauri::RunEvent) -> bool {
+    false
 }
 
 pub fn clear_window_state(label: &str) {

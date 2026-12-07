@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
+use crate::crash_log;
 use crate::events;
 use crate::io::{
     self, BackdropImageInfo, ImportNotesSummary, ImportWorkspaceSummary, WorkspaceImportMode,
@@ -601,6 +602,27 @@ pub async fn check_for_updates(app: AppHandle) -> Result<Option<UpdateInfo>, Str
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
     updater::install_available_update(&app).await
+}
+
+#[tauri::command]
+pub fn close_main_window(app: AppHandle) -> Result<(), String> {
+    windows::close_main_window(&app)
+}
+
+#[tauri::command]
+pub fn open_logs_folder(app: AppHandle) -> Result<(), String> {
+    let logs_dir = match app.path().app_data_dir() {
+        Ok(dir) => crash_log::logs_dir_for_app_data(&dir),
+        Err(_) => crash_log::current_logs_dir()
+            .ok_or_else(|| "Logs folder path is unavailable".to_string())?,
+    };
+    std::fs::create_dir_all(&logs_dir).map_err(|err| {
+        format!(
+            "Failed to create logs folder '{}': {err}",
+            logs_dir.display()
+        )
+    })?;
+    platform::open_folder(&logs_dir)
 }
 
 #[tauri::command]

@@ -1,5 +1,5 @@
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
@@ -146,6 +146,86 @@ pub fn handle_window_moved(window: &WebviewWindow) {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = window;
+    }
+}
+
+/// Returns the default OS app data directory for early startup initialization
+/// (such as installing the panic hook before Tauri resolves `app_data_dir()`).
+pub fn default_app_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::default_app_data_dir()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::default_app_data_dir()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+/// Prepares a newly-created window for floating panel transitions before its
+/// first display cycle (macOS: one-time `NSPanel` class setup before AppKit KVO
+/// attaches; Windows: no-op).
+pub fn prepare_panel(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::prepare_panel(window)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::prepare_panel(window)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = window;
+        Ok(())
+    }
+}
+
+/// Safely restores a window's native class and attributes before it is closed
+/// or destroyed (macOS `NSPanel` teardown; no-op on Windows).
+pub fn release_panel(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::release_panel(window)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::release_panel(window)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = window;
+        Ok(())
+    }
+}
+
+/// Returns true when the OS asks the app to reopen its main window because the
+/// user clicked the app icon while no windows were visible (macOS Dock reopen).
+pub fn is_reopen_without_visible_windows(event: &tauri::RunEvent) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::is_reopen_without_visible_windows(event)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::is_reopen_without_visible_windows(event)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = event;
+        false
     }
 }
 

@@ -11,8 +11,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
+use crate::crash_log;
 use crate::platform;
 use crate::store::Store;
 
@@ -178,6 +182,95 @@ pub fn set_main_float_mode(
 
     save_main_window_state(store, &next_state)?;
     Ok(next_state)
+}
+
+/// Safely tears down any native floating panel state and destroys `window`.
+/// Never fails silently: if `release_panel` or `destroy` returns an error, it
+/// logs the failure to stderr and `<app data>/logs/` and falls back to hiding
+/// the window so it never stays stuck on screen.
+pub fn close_window_safely(window: &WebviewWindow) -> Result<(), String> {
+    let label = window.label().to_string();
+    if let Err(err) = platform::release_panel(window) {
+        crash_log::log_runtime_error("release_panel", &format!("window '{label}': {err}"));
+    }
+
+    if let Err(err) = window.destroy() {
+        crash_log::log_runtime_error("window.destroy", &format!("window '{label}': {err}"));
+        if let Err(hide_err) = window.hide() {
+            crash_log::log_runtime_error(
+                "window.hide (fallback)",
+                &format!("window '{label}': {hide_err}"),
+            );
+            return Err(format!(
+                "Failed to close or hide window '{label}': {err} (hide fallback: {hide_err})"
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+/// Closes the main window safely, releasing any floating `NSPanel` class first
+/// and falling back to hiding if `destroy()` fails.
+pub fn close_main_window(app: &AppHandle) -> Result<(), String> {
+    let Some(win) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    close_window_safely(&win)
+}
+
+/// Returns the main window, recreating it if the user previously closed it
+/// while stickies or the menu bar icon remained active.
+pub fn ensure_main_window(app: &AppHandle, store: &Store) -> Result<WebviewWindow, String> {
+    if let Some(existing) = app.get_webview_window("main") {
+        return Ok(existing);
+    }
+
+    platform::clear_window_state("main");
+
+    let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Glass Notes")
+        .inner_size(
+            f64::from(DEFAULT_NORMAL_WIDTH),
+            f64::from(DEFAULT_NORMAL_HEIGHT),
+        )
+        .min_inner_size(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)
+        .transparent(true)
+        .decorations(false)
+        .shadow(true)
+        .accept_first_mouse(true)
+        .visible(false)
+        .build()
+        .map_err(|err| format!("Failed to recreate main window: {err}"))?;
+
+    if let Err(err) = platform::prepare_panel(&win) {
+        eprintln!("Glass Notes: failed to prepare reopened main window panel: {err}");
+    }
+
+    let (glass_strength, hide_screen_sharing) = match store.get_workspace("settings") {
+        Ok(settings) => (
+            platform::glass_strength_from_settings(settings.as_ref()),
+            platform::hide_from_screen_sharing_from_settings(settings.as_ref()),
+        ),
+        Err(_) => (platform::GlassStrength::Off, false),
+    };
+
+    if let Err(err) = platform::apply_glass(&win, glass_strength) {
+        eprintln!("Glass Notes: failed to apply glass to reopened main window: {err}");
+    }
+    if hide_screen_sharing {
+        if let Err(err) = platform::set_content_protected(&win, true) {
+            eprintln!(
+                "Glass Notes: failed to apply screen-sharing protection to reopened main window: {err}"
+            );
+        }
+    }
+    if let Err(err) = restore_main_window_on_launch(&win, store) {
+        eprintln!("Glass Notes: failed to restore reopened main window state: {err}");
+    }
+    let _ = win.show();
+
+    Ok(win)
 }
 
 pub fn restore_main_window_on_launch(

@@ -6,6 +6,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::crash_log;
 use crate::events;
 use crate::platform;
 use crate::store::Store;
@@ -156,9 +157,14 @@ pub fn init_menubar_panel(app: &AppHandle, store: &Store) -> Result<(), String> 
     .shadow(true)
     .skip_taskbar(true)
     .always_on_top(true)
+    .accept_first_mouse(true)
     .visible(false)
     .build()
     .map_err(|err| format!("Failed to create menubar panel window: {err}"))?;
+
+    if let Err(err) = platform::prepare_panel(&win) {
+        eprintln!("Glass Notes: failed to prepare menubar panel: {err}");
+    }
 
     let (glass_strength, hide_screen_sharing) = match store.get_workspace("settings") {
         Ok(settings) => (
@@ -253,7 +259,12 @@ pub fn hide_menubar_panel(app: &AppHandle) -> Result<(), String> {
     let Some(win) = app.get_webview_window(MENUBAR_PANEL_LABEL) else {
         return Ok(());
     };
-    platform::hide_floating_window(&win)
+    if let Err(err) = platform::hide_floating_window(&win) {
+        crash_log::log_runtime_error("hide_menubar_panel", &err);
+        let _ = win.hide();
+        return Err(err);
+    }
+    Ok(())
 }
 
 pub fn handle_menubar_panel_blur(app: &AppHandle) {
@@ -270,7 +281,10 @@ pub fn handle_menubar_panel_blur(app: &AppHandle) {
         };
         *guard = Some(Instant::now());
     }
-    let _ = platform::hide_floating_window(&win);
+    if let Err(err) = platform::hide_floating_window(&win) {
+        crash_log::log_runtime_error("handle_menubar_panel_blur", &err);
+        let _ = win.hide();
+    }
 }
 
 /// Toggles the menu bar panel anchored directly under (or above on bottom

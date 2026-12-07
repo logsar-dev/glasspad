@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod crash_log;
 mod events;
 mod io;
 mod platform;
@@ -59,13 +60,33 @@ fn handle_database_open_error(app: &tauri::App, app_data_dir: &Path, err: &str) 
         });
 }
 
+fn release_all_panels(app_handle: &tauri::AppHandle) {
+    for (label, win) in app_handle.webview_windows() {
+        if let Err(err) = platform::release_panel(&win) {
+            crash_log::log_runtime_error("release_all_panels", &format!("window '{label}': {err}"));
+        }
+    }
+}
+
 fn main() {
+    // Install the crash-log panic hook before building Tauri so panics in
+    // startup or library code are never lost when launched outside Terminal.
+    let initial_logs_dir =
+        platform::default_app_data_dir().map(|dir| crash_log::logs_dir_for_app_data(&dir));
+    crash_log::install_panic_hook(initial_logs_dir);
+
     let quit_coordinator = Arc::new(QuitCoordinator::new());
 
     let app = platform::init_plugins(tauri::Builder::default())
         .manage(Arc::clone(&quit_coordinator))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(main_window) = app.get_webview_window("main") {
+            if let Some(store) = app.try_state::<Arc<Store>>() {
+                if let Ok(main_window) = windows::ensure_main_window(app, store.inner()) {
+                    let _ = main_window.show();
+                    let _ = main_window.unminimize();
+                    let _ = main_window.set_focus();
+                }
+            } else if let Some(main_window) = app.get_webview_window("main") {
                 let _ = main_window.show();
                 let _ = main_window.unminimize();
                 let _ = main_window.set_focus();
@@ -85,6 +106,8 @@ fn main() {
                 .path()
                 .app_data_dir()
                 .map_err(|err| format!("Failed to resolve app data directory: {err}"))?;
+
+            crash_log::set_logs_dir(crash_log::logs_dir_for_app_data(&app_data_dir));
 
             let store = match Store::open(&app_data_dir) {
                 Ok(store) => store,
@@ -128,6 +151,12 @@ fn main() {
             let main_window = app
                 .get_webview_window("main")
                 .ok_or_else(|| "Main window not found during startup".to_string())?;
+
+            // Prepare the main window's panel class once before the first
+            // RunLoop display cycle attaches AppKit KVO observers.
+            if let Err(err) = platform::prepare_panel(&main_window) {
+                eprintln!("Glass Notes: failed to prepare main window panel: {err}");
+            }
 
             // Native glass is cosmetic; keep opening the window with the CSS
             // tint fallback if the OS or driver rejects the effect.
@@ -227,6 +256,8 @@ fn main() {
             commands::open_external_url,
             commands::check_for_updates,
             commands::install_update,
+            commands::close_main_window,
+            commands::open_logs_folder,
             commands::toggle_menubar_panel,
             commands::hide_menubar_panel,
             commands::open_sticky_from_menubar,
@@ -247,6 +278,7 @@ fn main() {
         RunEvent::ExitRequested { code, api, .. } => {
             // Non-zero exits (e.g. fatal database error dialog) exit immediately.
             if matches!(code, Some(c) if c != 0) {
+                release_all_panels(app_handle);
                 return;
             }
 
@@ -258,7 +290,9 @@ fn main() {
                 .filter(|label| label != windows::menubar::MENUBAR_PANEL_LABEL)
                 .collect();
             match quit_coordinator.begin_quit(labels) {
-                QuitAction::AllowExit => {}
+                QuitAction::AllowExit => {
+                    release_all_panels(app_handle);
+                }
                 QuitAction::AlreadyInProgress => {
                     api.prevent_exit();
                 }
@@ -275,6 +309,27 @@ fn main() {
                             handle.exit(0);
                         }
                     });
+                }
+            }
+        }
+        RunEvent::Exit => {
+            release_all_panels(app_handle);
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            if label == windows::menubar::MENUBAR_PANEL_LABEL {
+                // Keep the persistent menu bar popover alive; hide it instead.
+                api.prevent_close();
+                let _ = windows::menubar::hide_menubar_panel(app_handle);
+            } else if let Some(window) = app_handle.get_webview_window(&label) {
+                if let Err(err) = platform::release_panel(&window) {
+                    crash_log::log_runtime_error(
+                        "CloseRequested release_panel",
+                        &format!("window '{label}': {err}"),
+                    );
                 }
             }
         }
@@ -330,6 +385,12 @@ fn main() {
                 app_handle.exit(0);
             }
         }
-        _ => {}
+        other => {
+            if platform::is_reopen_without_visible_windows(&other) {
+                if let Some(store) = app_handle.try_state::<Arc<Store>>() {
+                    let _ = windows::stickies::show_main_window(app_handle, store.inner());
+                }
+            }
+        }
     });
 }
