@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./theme/tokens.css";
 import "./theme/tints.css";
 import { App } from "./app/App";
+import { MENUBAR_PANEL_LABEL, MenubarPanelApp } from "./menubar";
 import { getStickyNoteIdFromLabel, StickyApp } from "./sticky";
 
 const rootElement = document.getElementById("root");
@@ -19,10 +20,17 @@ function resolveWindowLabel(): string {
   }
 }
 
-const stickyNoteId = getStickyNoteIdFromLabel(resolveWindowLabel());
+const windowLabel = resolveWindowLabel();
+const stickyNoteId = getStickyNoteIdFromLabel(windowLabel);
 
 createRoot(rootElement).render(
   <StrictMode>
-    {stickyNoteId !== null ? <StickyApp noteId={stickyNoteId} /> : <App />}
+    {windowLabel === MENUBAR_PANEL_LABEL ? (
+      <MenubarPanelApp />
+    ) : stickyNoteId !== null ? (
+      <StickyApp noteId={stickyNoteId} />
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

@@ -146,6 +146,7 @@ export const EVENT_APP_OPEN_NOTE = "app:open-note";
 export const EVENT_APP_OPEN_SETTINGS = "app:open-settings";
 export const EVENT_APP_OPEN_ABOUT = "app:open-about";
 export const EVENT_APP_UPDATE_AVAILABLE = "app:update-available";
+export const EVENT_MENUBAR_PANEL_OPENED = "menubar:opened";
 
 export const WORKSPACE_KEY_TABS = "tabs";
 export const WORKSPACE_KEY_SIDEBAR = "sidebar";

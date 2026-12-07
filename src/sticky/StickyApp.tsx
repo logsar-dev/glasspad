@@ -627,6 +627,7 @@ export function StickyApp({ noteId }: StickyAppProps) {
               key={note.id}
               noteId={note.id}
               body={note.body}
+              autoFocus
               onDirtyChange={handleDirtyChange}
               onSaveStatusChange={setSaveStatus}
               onSave={handleSaveNote}

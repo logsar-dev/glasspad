@@ -22,6 +22,7 @@ import styles from "./MarkdownEditor.module.css";
 export interface MarkdownEditorProps {
   noteId: string;
   body: string;
+  autoFocus?: boolean;
   onDirtyChange: (noteId: string, dirty: boolean) => void;
   onSaveStatusChange: (status: AutosaveStatus) => void;
   onSave: (noteId: string, body: string) => Promise<void>;
@@ -31,6 +32,7 @@ export interface MarkdownEditorProps {
 export function MarkdownEditor({
   noteId,
   body,
+  autoFocus = false,
   onDirtyChange,
   onSaveStatusChange,
   onSave,
@@ -115,6 +117,9 @@ export function MarkdownEditor({
     });
     viewRef.current = view;
     flushRef.current = () => autosave.flush();
+    if (autoFocus) {
+      view.focus();
+    }
 
     return () => {
       flushRef.current = null;
@@ -123,7 +128,7 @@ export function MarkdownEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, [noteId, flushRef]);
+  }, [noteId, autoFocus, flushRef]);
 
   // Apply remote updates from Rust only when this editor has no unsaved edits.
   useEffect(() => {

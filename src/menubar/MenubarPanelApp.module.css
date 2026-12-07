@@ -1,0 +1,345 @@
+.shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface-tint);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.searchHeader {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--surface-tint-elevated);
+  flex-shrink: 0;
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 9px;
+  color: var(--text-secondary);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.searchInput {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--surface-tint-control);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition:
+    border-color 110ms ease,
+    background-color 110ms ease;
+}
+
+.searchInput::placeholder {
+  color: var(--text-secondary);
+}
+
+.searchInput:focus {
+  border-color: var(--accent);
+  background-color: var(--surface-tint-control-hover);
+}
+
+.clearButton {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.clearButton:hover {
+  background-color: var(--surface-tint-control-hover);
+  color: var(--text-primary);
+}
+
+.listScroll {
+  flex: 1;
+  min-height: 216px;
+  overflow-y: auto;
+  padding: 6px 6px 8px;
+}
+
+.listScroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.listScroll::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.section + .section {
+  margin-top: 10px;
+}
+
+.sectionLabel {
+  padding: 4px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.rowList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.row {
+  width: 100%;
+  height: 36px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 90ms ease;
+}
+
+.row:hover {
+  background-color: var(--surface-tint-control);
+}
+
+.rowSelected {
+  background-color: var(--surface-tint-control-hover);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.rowLeft {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.stickyDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.rowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 450;
+  min-width: 0;
+  flex: 1;
+}
+
+.rowTime {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.emptyState {
+  height: 100%;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.emptyNewButton {
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background-color: var(--surface-tint-control);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.emptyNewButton:hover {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--surface-tint-elevated);
+  flex-shrink: 0;
+}
+
+.newNoteButton {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--surface-tint-control);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.newNoteButton:hover {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.newNoteLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shortcutHint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.contextMenu {
+  position: fixed;
+  min-width: 162px;
+  padding: 4px;
+  border-radius: 9px;
+  background-color: var(--popover-bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+  text-shadow: none;
+}
+
+.contextMenuItem {
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.contextMenuItem:hover {
+  background-color: var(--surface-tint-control-hover);
+}
+
+.contextMenuDivider {
+  height: 1px;
+  margin: 2px 4px;
+  background-color: var(--border-subtle);
+}
+
+.contextMenuDanger {
+  color: var(--text-error);
+}
+
+.undoBar {
+  margin: 0 8px 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background-color: var(--toast-bg);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  text-shadow: none;
+  flex-shrink: 0;
+}
+
+.undoActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.undoButton {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.undoDismiss {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}

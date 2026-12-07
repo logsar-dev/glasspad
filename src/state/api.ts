@@ -211,3 +211,25 @@ export async function checkForUpdates(): Promise<UpdateInfo | null> {
 export async function installUpdate(): Promise<void> {
   await invoke<void>("install_update");
 }
+
+export async function toggleMenubarPanel(): Promise<boolean> {
+  return invoke<boolean>("toggle_menubar_panel");
+}
+
+export async function hideMenubarPanel(): Promise<void> {
+  await invoke<void>("hide_menubar_panel");
+}
+
+export async function openStickyFromMenubar(
+  noteId: string,
+): Promise<StickyRecord> {
+  return invoke<StickyRecord>("open_sticky_from_menubar", { noteId });
+}
+
+export async function createNoteFromMenubar(): Promise<StickyRecord> {
+  return invoke<StickyRecord>("create_note_from_menubar");
+}
+
+export async function openNoteInMainFromMenubar(noteId: string): Promise<void> {
+  await invoke<void>("open_note_in_main_from_menubar", { noteId });
+}
