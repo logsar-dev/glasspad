@@ -216,6 +216,13 @@
   color: var(--text-error);
 }
 
+.modalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
 .modalLink {
   align-self: flex-start;
   padding: 0;

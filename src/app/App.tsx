@@ -246,6 +246,28 @@ export function App() {
     };
   }, []);
 
+  const handleCloseMainWindow = useCallback(async () => {
+    if (closingRef.current) {
+      return;
+    }
+    closingRef.current = true;
+    try {
+      await flushEditor();
+      await storeApi.closeMainWindow();
+    } catch {
+      try {
+        await getCurrentWindow().destroy();
+      } catch {
+        try {
+          await getCurrentWindow().hide();
+        } catch {
+          // Ignore outside Tauri runtime.
+        }
+      }
+      closingRef.current = false;
+    }
+  }, [flushEditor]);
+
   // Track maximized state and flush pending autosave on window close and app quit.
   useEffect(() => {
     let unlistenClose: (() => void) | null = null;
@@ -278,12 +300,7 @@ export function App() {
             return;
           }
           event.preventDefault();
-          closingRef.current = true;
-          try {
-            await flushEditor();
-          } finally {
-            await win.close();
-          }
+          await handleCloseMainWindow();
         });
         if (disposed) {
           unlisten();
@@ -332,7 +349,7 @@ export function App() {
         unlistenResized();
       }
     };
-  }, [flushEditor]);
+  }, [flushEditor, handleCloseMainWindow]);
 
   const handleOpenNote = useCallback(
     async (id: string) => {
@@ -968,7 +985,7 @@ export function App() {
             setSettingsOpen((open) => !open);
           }}
           onMaximizeChange={setIsMaximized}
-          onBeforeClose={flushEditor}
+          onClose={handleCloseMainWindow}
         />
 
         {error !== null && (
@@ -1110,22 +1127,37 @@ export function App() {
               A frosted-glass notepad with floating sticky-note windows and
               local Markdown storage.
             </p>
-            <button
-              type="button"
-              className={styles.modalLink}
-              onClick={() => {
-                const url =
-                  appInfo?.releasesUrl ??
-                  "https://github.com/logsar-dev/glasspad/releases";
-                void storeApi.openExternalUrl(url).catch((err) => {
-                  setFloatError(
-                    err instanceof Error ? err.message : String(err),
-                  );
-                });
-              }}
-            >
-              View releases on GitHub
-            </button>
+            <div className={styles.modalLinks}>
+              <button
+                type="button"
+                className={styles.modalLink}
+                onClick={() => {
+                  const url =
+                    appInfo?.releasesUrl ??
+                    "https://github.com/logsar-dev/glasspad/releases";
+                  void storeApi.openExternalUrl(url).catch((err) => {
+                    setFloatError(
+                      err instanceof Error ? err.message : String(err),
+                    );
+                  });
+                }}
+              >
+                View releases on GitHub
+              </button>
+              <button
+                type="button"
+                className={styles.modalLink}
+                onClick={() => {
+                  void storeApi.openLogsFolder().catch((err) => {
+                    setFloatError(
+                      err instanceof Error ? err.message : String(err),
+                    );
+                  });
+                }}
+              >
+                Open logs folder
+              </button>
+            </div>
             <div className={styles.modalActions}>
               <button
                 type="button"

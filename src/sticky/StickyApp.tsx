@@ -280,8 +280,18 @@ export function StickyApp({ noteId }: StickyAppProps) {
           closingRef.current = true;
           try {
             await flushEditor();
-          } finally {
+          } catch {
+            // Still close the sticky even if flushing throws.
+          }
+          try {
             await storeApi.closeSticky(noteId);
+          } catch {
+            try {
+              await win.hide();
+            } catch {
+              // Ignore outside Tauri runtime.
+            }
+            closingRef.current = false;
           }
         });
         if (disposed) {
@@ -399,8 +409,18 @@ export function StickyApp({ noteId }: StickyAppProps) {
     closingRef.current = true;
     try {
       await flushEditor();
-    } finally {
+    } catch {
+      // Still close the sticky even if flushing throws.
+    }
+    try {
       await storeApi.closeSticky(noteId);
+    } catch {
+      try {
+        await getCurrentWindow().hide();
+      } catch {
+        // Ignore outside Tauri runtime.
+      }
+      closingRef.current = false;
     }
   }, [flushEditor, noteId]);
 
@@ -445,7 +465,7 @@ export function StickyApp({ noteId }: StickyAppProps) {
           )}
         </div>
 
-        <div className={styles.actions}>
+        <div className={styles.actions} data-tauri-drag-region="false">
           <button
             ref={menuTriggerRef}
             type="button"
@@ -456,6 +476,7 @@ export function StickyApp({ noteId }: StickyAppProps) {
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             title="Sticky options"
+            data-tauri-drag-region="false"
             onClick={() => {
               setMenuOpen((open) => !open);
             }}
@@ -468,6 +489,7 @@ export function StickyApp({ noteId }: StickyAppProps) {
             aria-label={sticky.rolledUp ? "Expand sticky" : "Roll up sticky"}
             aria-pressed={sticky.rolledUp}
             title={sticky.rolledUp ? "Expand" : "Roll up"}
+            data-tauri-drag-region="false"
             onClick={handleToggleRollUp}
           >
             {sticky.rolledUp ? "▾" : "▴"}
@@ -477,6 +499,7 @@ export function StickyApp({ noteId }: StickyAppProps) {
             className={`${styles.iconButton} ${styles.closeButton}`}
             aria-label="Close sticky"
             title="Close sticky"
+            data-tauri-drag-region="false"
             onClick={() => {
               void handleClose();
             }}

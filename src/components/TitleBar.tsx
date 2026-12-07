@@ -17,6 +17,7 @@ export interface TitleBarProps {
   onToggleSettings: () => void;
   onMaximizeChange: (maximized: boolean) => void;
   onBeforeClose?: () => Promise<void>;
+  onClose?: () => Promise<void> | void;
 }
 
 export function TitleBar({
@@ -32,6 +33,7 @@ export function TitleBar({
   onToggleSettings,
   onMaximizeChange,
   onBeforeClose,
+  onClose,
 }: TitleBarProps) {
   const isMacOS = detectIsMacOS();
   const mod = isMacOS ? "Cmd" : "Ctrl";
@@ -52,6 +54,10 @@ export function TitleBar({
   };
 
   const handleClose = async () => {
+    if (onClose) {
+      await onClose();
+      return;
+    }
     if (onBeforeClose) {
       await onBeforeClose();
     }
@@ -218,12 +224,13 @@ export function TitleBar({
       {isMacOS ? (
         <>
           <div className={styles.leftGroup}>
-            <div className={styles.macControls}>
+            <div className={styles.macControls} data-tauri-drag-region="false">
               <button
                 type="button"
                 className={`${styles.macButton} ${styles.macClose}`}
                 aria-label="Close window"
                 title="Close"
+                data-tauri-drag-region="false"
                 onClick={() => {
                   void handleClose();
                 }}
@@ -281,12 +288,13 @@ export function TitleBar({
             {stickiesOnlyButton}
             {floatButton}
             {settingsButton}
-            <div className={styles.winControls}>
+            <div className={styles.winControls} data-tauri-drag-region="false">
               <button
                 type="button"
                 className={styles.winButton}
                 aria-label="Minimize window"
                 title="Minimize"
+                data-tauri-drag-region="false"
                 onClick={handleMinimize}
               >
                 <svg
@@ -361,6 +369,7 @@ export function TitleBar({
                 className={`${styles.winButton} ${styles.winClose}`}
                 aria-label="Close window"
                 title="Close"
+                data-tauri-drag-region="false"
                 onClick={() => {
                   void handleClose();
                 }}

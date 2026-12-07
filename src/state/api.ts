@@ -212,6 +212,14 @@ export async function installUpdate(): Promise<void> {
   await invoke<void>("install_update");
 }
 
+export async function closeMainWindow(): Promise<void> {
+  await invoke<void>("close_main_window");
+}
+
+export async function openLogsFolder(): Promise<void> {
+  await invoke<void>("open_logs_folder");
+}
+
 export async function toggleMenubarPanel(): Promise<boolean> {
   return invoke<boolean>("toggle_menubar_panel");
 }
