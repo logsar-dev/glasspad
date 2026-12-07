@@ -277,6 +277,47 @@ pub fn tray_icon_as_template() -> bool {
     }
 }
 
+/// Focuses a floating panel or sticky without pulling the main window forward
+/// on macOS.
+pub fn focus_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::focus_floating_window(window)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::focus_floating_window(window)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        window
+            .set_focus()
+            .map_err(|err| format!("Failed to focus window '{}': {err}", window.label()))
+    }
+}
+
+/// Hides a floating panel cleanly across platforms.
+pub fn hide_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::hide_floating_window(window)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::hide_floating_window(window)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        window
+            .hide()
+            .map_err(|err| format!("Failed to hide window '{}': {err}", window.label()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -185,6 +185,18 @@ pub fn tray_icon_as_template() -> bool {
     false
 }
 
+pub fn focus_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    window
+        .set_focus()
+        .map_err(|err| format!("Failed to focus window '{}': {err}", window.label()))
+}
+
+pub fn hide_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    window
+        .hide()
+        .map_err(|err| format!("Failed to hide window '{}': {err}", window.label()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

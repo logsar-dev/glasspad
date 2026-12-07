@@ -1,6 +1,7 @@
 // Main window, float mode, quit coordination, and sticky windows.
 
 pub mod hotkeys;
+pub mod menubar;
 pub mod stickies;
 pub mod tray;
 

@@ -67,7 +67,7 @@ pub fn format_monitor_id(name: Option<&str>, width: u32, height: u32) -> String 
     format!("{clean_name}:{width}x{height}")
 }
 
-fn monitor_to_bounds(monitor: &Monitor) -> MonitorBounds {
+pub(crate) fn monitor_to_bounds(monitor: &Monitor) -> MonitorBounds {
     let scale = monitor.scale_factor();
     let safe_scale = if scale > 0.0 { scale } else { 1.0 };
     let pos = monitor.position().to_logical::<f64>(safe_scale);
@@ -83,7 +83,7 @@ fn monitor_to_bounds(monitor: &Monitor) -> MonitorBounds {
     }
 }
 
-fn collect_monitors(app: &AppHandle) -> (Vec<MonitorBounds>, Option<MonitorBounds>) {
+pub(crate) fn collect_monitors(app: &AppHandle) -> (Vec<MonitorBounds>, Option<MonitorBounds>) {
     let primary = app
         .primary_monitor()
         .ok()
@@ -393,6 +393,18 @@ fn spawn_sticky_window(
 }
 
 pub fn open_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<StickyRecord, String> {
+    open_sticky_near_anchor(app, store, note_id, None)
+}
+
+/// Opens (or focuses) a sticky window for `note_id`. When `anchor_panel` is
+/// provided and the note does not yet have a saved sticky position, places the
+/// new sticky neatly beside the menu bar panel / under the menu bar.
+pub fn open_sticky_near_anchor(
+    app: &AppHandle,
+    store: &Store,
+    note_id: &str,
+    anchor_panel: Option<WindowRect>,
+) -> Result<StickyRecord, String> {
     let note = store
         .get_note(note_id)?
         .filter(|n| n.deleted_at.is_none())
@@ -402,10 +414,15 @@ pub fn open_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<Stic
     if let Some(existing_win) = app.get_webview_window(&label) {
         let _ = existing_win.show();
         let _ = existing_win.unminimize();
-        let _ = existing_win.set_focus();
         if let Some(record) = store.get_sticky(note_id)? {
+            if record.on_top {
+                let _ = platform::focus_floating_window(&existing_win);
+            } else {
+                let _ = existing_win.set_focus();
+            }
             return Ok(record);
         }
+        let _ = platform::focus_floating_window(&existing_win);
     }
 
     let (monitors, primary) = collect_monitors(app);
@@ -421,17 +438,45 @@ pub fn open_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<Stic
         };
         (store.upsert_sticky(&updated)?, resolved_rect)
     } else {
-        let (cursor, cursor_mon) = cursor_logical_position(app, &monitors);
-        let target_mon = cursor_mon.or(primary);
         let origins = existing_sticky_origins(app);
-        let (x, y) = compute_cascade_position(
-            cursor,
-            &origins,
-            DEFAULT_STICKY_WIDTH,
-            DEFAULT_STICKY_HEIGHT,
-            target_mon.as_ref(),
-        );
-        let monitor_id = target_mon.map(|m| m.id).unwrap_or_default();
+        let (x, y, monitor_id) = if let Some(panel_rect) = anchor_panel {
+            let target_mon = monitors
+                .iter()
+                .find(|m| {
+                    panel_rect.x >= m.x
+                        && panel_rect.x < m.x.saturating_add(i32::try_from(m.w).unwrap_or(0))
+                        && panel_rect.y >= m.y
+                        && panel_rect.y < m.y.saturating_add(i32::try_from(m.h).unwrap_or(0))
+                })
+                .cloned()
+                .or(primary);
+            let screen = target_mon.clone().unwrap_or(MonitorBounds {
+                id: String::new(),
+                x: 0,
+                y: 0,
+                w: 1440,
+                h: 900,
+            });
+            let (sx, sy) = crate::windows::menubar::compute_sticky_near_panel_position(
+                panel_rect,
+                &origins,
+                DEFAULT_STICKY_WIDTH,
+                DEFAULT_STICKY_HEIGHT,
+                &screen,
+            );
+            (sx, sy, target_mon.map(|m| m.id).unwrap_or_default())
+        } else {
+            let (cursor, cursor_mon) = cursor_logical_position(app, &monitors);
+            let target_mon = cursor_mon.or(primary);
+            let (sx, sy) = compute_cascade_position(
+                cursor,
+                &origins,
+                DEFAULT_STICKY_WIDTH,
+                DEFAULT_STICKY_HEIGHT,
+                target_mon.as_ref(),
+            );
+            (sx, sy, target_mon.map(|m| m.id).unwrap_or_default())
+        };
         let created = StickyRecord::new_default(
             note_id.to_string(),
             monitor_id,
@@ -451,7 +496,11 @@ pub fn open_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<Stic
 
     if app.get_webview_window(&label).is_none() {
         let win = spawn_sticky_window(app, store, &note.title, &record, rect)?;
-        let _ = win.set_focus();
+        if record.on_top {
+            let _ = platform::focus_floating_window(&win);
+        } else {
+            let _ = win.set_focus();
+        }
     }
 
     events::emit_sticky_changed(app, note_id);

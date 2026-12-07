@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::events;
 use crate::platform;
 use crate::store::Store;
-use crate::windows::stickies;
+use crate::windows::{menubar, stickies};
 
 pub const TRAY_ID: &str = "glass-notes-tray";
 const RECENT_NOTES_LIMIT: usize = 5;
@@ -120,7 +120,26 @@ pub fn init_tray(app: &AppHandle, store: &Store) -> Result<(), String> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Glass Notes")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Down,
+                rect,
+                position,
+                ..
+            } = event
+            {
+                let app_handle = tray.app_handle().clone();
+                let _ = tray.app_handle().run_on_main_thread(move || {
+                    if let Err(err) =
+                        menubar::toggle_menubar_panel_at_rect(&app_handle, rect, position)
+                    {
+                        eprintln!("Glass Notes: failed to toggle menubar panel: {err}");
+                    }
+                });
+            }
+        })
         .on_menu_event(|app_handle, event| {
             handle_tray_menu_event(app_handle, event.id().as_ref());
         });

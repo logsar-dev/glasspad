@@ -260,3 +260,28 @@ pub fn tray_icon_bytes() -> &'static [u8] {
 pub fn tray_icon_as_template() -> bool {
     true
 }
+
+/// Gives keyboard focus to a floating `NSPanel` without activating the app
+/// (so the main window is never pulled forward and full-screen apps stay in
+/// place). Falls back to normal window focus when not converted to a panel.
+pub fn focus_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    let label = window.label();
+    if let Ok(panel) = window.app_handle().get_webview_panel(label) {
+        panel.make_key_and_order_front(None);
+        return Ok(());
+    }
+    window
+        .set_focus()
+        .map_err(|err| format!("Failed to focus window '{label}': {err}"))
+}
+
+/// Hides a floating `NSPanel` cleanly without affecting other windows.
+pub fn hide_floating_window(window: &WebviewWindow) -> Result<(), String> {
+    let label = window.label();
+    if let Ok(panel) = window.app_handle().get_webview_panel(label) {
+        panel.order_out(None);
+    }
+    window
+        .hide()
+        .map_err(|err| format!("Failed to hide window '{label}': {err}"))
+}

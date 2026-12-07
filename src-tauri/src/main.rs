@@ -160,6 +160,10 @@ fn main() {
                 {
                     eprintln!("Glass Notes: failed to restore sticky windows: {err}");
                 }
+                if let Err(err) = windows::menubar::init_menubar_panel(app.handle(), store.inner())
+                {
+                    eprintln!("Glass Notes: failed to initialize menubar panel: {err}");
+                }
                 if let Err(err) = windows::tray::init_tray(app.handle(), store.inner()) {
                     eprintln!("Glass Notes: failed to initialize tray icon: {err}");
                 }
@@ -223,6 +227,11 @@ fn main() {
             commands::open_external_url,
             commands::check_for_updates,
             commands::install_update,
+            commands::toggle_menubar_panel,
+            commands::hide_menubar_panel,
+            commands::open_sticky_from_menubar,
+            commands::create_note_from_menubar,
+            commands::open_note_in_main_from_menubar,
         ])
         .build(tauri::generate_context!());
 
@@ -241,7 +250,13 @@ fn main() {
                 return;
             }
 
-            let labels: Vec<String> = app_handle.webview_windows().into_keys().collect();
+            // The menu bar panel holds no unsaved editor text, so exclude it
+            // from quit-flush waiting to avoid slowing down Cmd+Q.
+            let labels: Vec<String> = app_handle
+                .webview_windows()
+                .into_keys()
+                .filter(|label| label != windows::menubar::MENUBAR_PANEL_LABEL)
+                .collect();
             match quit_coordinator.begin_quit(labels) {
                 QuitAction::AllowExit => {}
                 QuitAction::AlreadyInProgress => {
@@ -261,6 +276,15 @@ fn main() {
                         }
                     });
                 }
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Focused(false),
+            ..
+        } => {
+            if label == windows::menubar::MENUBAR_PANEL_LABEL {
+                windows::menubar::handle_menubar_panel_blur(app_handle);
             }
         }
         RunEvent::WindowEvent {

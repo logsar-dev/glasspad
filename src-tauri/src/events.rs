@@ -11,6 +11,7 @@ pub const APP_OPEN_NOTE: &str = "app:open-note";
 pub const APP_OPEN_SETTINGS: &str = "app:open-settings";
 pub const APP_OPEN_ABOUT: &str = "app:open-about";
 pub const APP_UPDATE_AVAILABLE: &str = "app:update-available";
+pub const MENUBAR_PANEL_OPENED: &str = "menubar:opened";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NoteEventPayload {
@@ -89,5 +90,11 @@ pub fn emit_notes_reloaded(app: &AppHandle) {
 pub fn emit_open_about(app: &AppHandle) {
     if let Err(err) = app.emit(APP_OPEN_ABOUT, ()) {
         eprintln!("Glass Notes: failed to emit {APP_OPEN_ABOUT}: {err}");
+    }
+}
+
+pub fn emit_menubar_panel_opened(app: &AppHandle) {
+    if let Err(err) = app.emit(MENUBAR_PANEL_OPENED, ()) {
+        eprintln!("Glass Notes: failed to emit {MENUBAR_PANEL_OPENED}: {err}");
     }
 }

@@ -17,6 +17,7 @@ use crate::updater::{self, AppInfo, UpdateInfo};
 use crate::windows::{
     self,
     hotkeys::{self, HotkeyConfig, HotkeyStatus},
+    menubar,
     stickies::{self, StickyPatch, WORKSPACE_KEY_STICKIES_ONLY},
     tray, MainWindowState, QuitCoordinator, WORKSPACE_KEY_MAIN_WINDOW,
 };
@@ -600,4 +601,44 @@ pub async fn check_for_updates(app: AppHandle) -> Result<Option<UpdateInfo>, Str
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
     updater::install_available_update(&app).await
+}
+
+#[tauri::command]
+pub fn toggle_menubar_panel(app: AppHandle) -> Result<bool, String> {
+    menubar::toggle_menubar_panel(&app)
+}
+
+#[tauri::command]
+pub fn hide_menubar_panel(app: AppHandle) -> Result<(), String> {
+    menubar::hide_menubar_panel(&app)
+}
+
+#[tauri::command]
+pub fn open_sticky_from_menubar(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+) -> Result<StickyRecord, String> {
+    menubar::open_sticky_from_menubar(&app, store.inner(), &note_id)
+}
+
+#[tauri::command]
+pub fn create_note_from_menubar(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+) -> Result<StickyRecord, String> {
+    let record = menubar::create_note_from_menubar(&app, store.inner())?;
+    tray::refresh_tray_menu(&app);
+    Ok(record)
+}
+
+#[tauri::command]
+pub fn open_note_in_main_from_menubar(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    note_id: String,
+) -> Result<(), String> {
+    menubar::open_note_in_main_from_menubar(&app, store.inner(), &note_id)?;
+    tray::refresh_tray_menu(&app);
+    Ok(())
 }

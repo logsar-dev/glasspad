@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "menubar-panel",
+  "description": "Scoped capabilities for the Glass Notes menu bar notes panel",
+  "windows": ["menubar-panel"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "os:default"
+  ]
+}
