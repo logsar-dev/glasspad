@@ -14,10 +14,9 @@ copied below.
 
 ## Current phase
 
-**Hotfix — crash when closing floating windows.** Brief:
-`docs/phases/hotfix-panel-crash.md`. The menu bar panel (1.1.0) is built and
-reviewed; this hotfix must land before the owner releases 1.1.0. Build, test,
-push, CI green, write the report, then stop.
+**Waiting for the owner to release 1.1.0** (menu bar panel + floating window
+crash hotfix, both reviewed). Nothing to build until the owner names the next
+task.
 
 ## Mac-first (owner decision, 2026-12-05)
 
