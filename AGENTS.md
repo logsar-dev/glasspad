@@ -14,7 +14,10 @@ copied below.
 
 ## Current phase
 
-**Phase 8 implementation complete — ready for owner release** (`1.0.0` then `1.0.1` via `./scripts/release-macos.sh <version>`). CI is green on both macOS and Windows (`docs/reports/phase-8.md`). Windows release work stays in `docs/phases/windows-pass.md`.
+**Feature — Menu bar notes panel (1.1.0).** Brief:
+`docs/phases/feature-menubar-notes.md`. macOS 1.0 is released; this is the first
+post-1.0 feature. Build, test, push, CI green, write the report, then stop.
+The owner runs the release script.
 
 ## Mac-first (owner decision, 2026-12-05)
 
