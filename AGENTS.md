@@ -14,9 +14,17 @@ copied below.
 
 ## Current phase
 
-**Waiting for the owner to release 1.1.0** (menu bar panel + floating window
-crash hotfix, both reviewed). Nothing to build until the owner names the next
-task.
+**macOS 1.1.0 released** (2026-12-07): signed with Developer ID
+`al-amin balogun (9W3ZKXXD4J)` and notarized; includes the menu bar notes
+panel and the floating-window crash / x-close hotfix. Nothing to build until the
+owner names the next task.
+
+Backlog (owner picks):
+- `scripts/release-macos.sh`: retry `notarytool wait` on network errors
+  (re-run `xcrun notarytool wait <id>` up to 5 times with 30 s pauses) and add a
+  `--resume <submission-id>` mode that skips the build when a notarized DMG
+  already exists, so a dropped connection never forces a full rebuild.
+- Windows pass (`docs/phases/windows-pass.md`).
 
 ## Mac-first (owner decision, 2026-12-05)
 
@@ -57,7 +65,7 @@ until the owner says so. When a phase is finished, update the status table at th
 | Global hotkeys | Ctrl+Option+N / Ctrl+Alt+N new quick note; Ctrl+Option+S / Ctrl+Alt+S show or hide stickies |
 | Tests | Vitest (interface), cargo test (Rust), manual checklist per OS |
 | CI | GitHub Actions on every push (public repo, free), macos-latest and windows-latest |
-| Signing (Phase 8 only) | macOS: ad-hoc for 1.0.0 until Developer ID works, then Developer ID + notarization; Windows: Azure Trusted Signing (Windows pass) |
+| Signing (Phase 8 only) | macOS: Developer ID `al-amin balogun (9W3ZKXXD4J)` + notarization from 1.1.0 (1.0.0 was ad-hoc); Windows: Azure Trusted Signing (Windows pass) |
 | Updates (Phase 8 only) | Tauri updater reading GitHub Releases on `logsar-dev/glasspad` (public) |
 
 Use the latest stable versions at setup time and keep them locked in
