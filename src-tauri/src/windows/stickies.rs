@@ -386,6 +386,9 @@ fn spawn_sticky_window(
         .decorations(false)
         .shadow(true)
         .accept_first_mouse(true)
+        // Owner decision: stickies are reached via the tray (and Ctrl+Alt+S),
+        // not one taskbar button each. No-op on macOS, where stickies are panels.
+        .skip_taskbar(true)
         .visible(false)
         .build()
         .map_err(|err| format!("Failed to create sticky window '{label}': {err}"))?;
@@ -779,6 +782,12 @@ pub fn create_quick_sticky_note(app: &AppHandle, store: &Store) -> Result<Sticky
 
 /// Toggles visibility of all open stickies AND unconditionally disables
 /// click-through on every open sticky so a user is never stuck.
+/// Stickies have no taskbar button, so a minimized sticky (e.g. after Win+D)
+/// counts as hidden: the tray / Ctrl+Alt+S toggle must bring it back first.
+fn sticky_needs_reveal(visible: bool, minimized: bool) -> bool {
+    !visible || minimized
+}
+
 pub fn toggle_all_stickies_visibility(app: &AppHandle, store: &Store) -> Result<(), String> {
     let sticky_windows: Vec<(String, WebviewWindow)> = app
         .webview_windows()
@@ -796,7 +805,10 @@ pub fn toggle_all_stickies_visibility(app: &AppHandle, store: &Store) -> Result<
     let mut any_click_through = false;
 
     for (note_id, win) in &sticky_windows {
-        if !win.is_visible().unwrap_or(true) {
+        if sticky_needs_reveal(
+            win.is_visible().unwrap_or(true),
+            win.is_minimized().unwrap_or(false),
+        ) {
             any_hidden = true;
         }
         if let Ok(Some(mut record)) = store.get_sticky(note_id) {
@@ -962,6 +974,14 @@ pub fn reconcile_stickies_after_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minimized_or_hidden_stickies_are_revealed_by_tray_toggle() {
+        assert!(!sticky_needs_reveal(true, false));
+        assert!(sticky_needs_reveal(false, false));
+        assert!(sticky_needs_reveal(true, true));
+        assert!(sticky_needs_reveal(false, true));
+    }
 
     fn primary_monitor() -> MonitorBounds {
         MonitorBounds {
