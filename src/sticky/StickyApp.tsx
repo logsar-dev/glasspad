@@ -35,6 +35,7 @@ import {
   clampStickyOpacity,
   DEFAULT_STICKY_OPACITY,
   DEFAULT_STICKY_TINT,
+  shouldExpandBeforeMenu,
   STICKY_TINT_OPTIONS,
   toggleRollUp,
 } from "./stickyHelpers";
@@ -478,6 +479,9 @@ export function StickyApp({ noteId }: StickyAppProps) {
             title="Sticky options"
             data-tauri-drag-region="false"
             onClick={() => {
+              if (shouldExpandBeforeMenu(sticky, !menuOpen)) {
+                void applyStickyPatch({ rolledUp: false });
+              }
               setMenuOpen((open) => !open);
             }}
           >

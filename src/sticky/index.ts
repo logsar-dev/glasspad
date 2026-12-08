@@ -7,6 +7,7 @@ export {
   getStickyNoteIdFromLabel,
   normalizeStickyTint,
   STICKY_LABEL_PREFIX,
+  shouldExpandBeforeMenu,
   STICKY_TINT_OPTIONS,
   toggleRollUp,
 } from "./stickyHelpers";

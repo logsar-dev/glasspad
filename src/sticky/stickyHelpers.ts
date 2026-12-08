@@ -58,6 +58,17 @@ export function toggleRollUp(sticky: Pick<StickyRecord, "rolledUp">): boolean {
 }
 
 /**
+ * A rolled-up sticky is only as tall as its title bar, so the options menu
+ * would open entirely outside the window; expand it first.
+ */
+export function shouldExpandBeforeMenu(
+  sticky: Pick<StickyRecord, "rolledUp">,
+  menuOpening: boolean,
+): boolean {
+  return menuOpening && sticky.rolledUp;
+}
+
+/**
  * Applies a sticky window's tint, surface opacity, and text-shadow threshold
  * onto `document.documentElement`, overriding the main window's global opacity
  * while keeping global theme and editor font size intact.

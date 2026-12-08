@@ -6,6 +6,7 @@ import {
   DEFAULT_STICKY_TINT,
   getStickyNoteIdFromLabel,
   normalizeStickyTint,
+  shouldExpandBeforeMenu,
   STICKY_TINT_OPTIONS,
   toggleRollUp,
 } from "../src/sticky";
@@ -84,5 +85,11 @@ describe("sticky window helpers", () => {
   it("toggles roll-up state cleanly", () => {
     expect(toggleRollUp({ rolledUp: false })).toBe(true);
     expect(toggleRollUp({ rolledUp: true })).toBe(false);
+  });
+
+  it("expands a rolled-up sticky before opening its options menu", () => {
+    expect(shouldExpandBeforeMenu({ rolledUp: true }, true)).toBe(true);
+    expect(shouldExpandBeforeMenu({ rolledUp: false }, true)).toBe(false);
+    expect(shouldExpandBeforeMenu({ rolledUp: true }, false)).toBe(false);
   });
 });

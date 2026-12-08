@@ -144,6 +144,11 @@
   top: 34px;
   right: 8px;
   width: 220px;
+  /* Small stickies are shorter than the menu; keep it inside the window and
+     scroll instead of clipping "Show main window" off the bottom. */
+  max-height: calc(100vh - 42px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   border-radius: 10px;
   background: var(--popover-bg);
