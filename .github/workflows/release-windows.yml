@@ -1,0 +1,184 @@
+name: Release Windows
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag and GitHub Release to attach Windows assets to (e.g. v1.2.0 or v1.2.0-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.event.inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-attach-windows:
+    name: Build & Attach Windows (x64 NSIS)
+    runs-on: windows-latest
+
+    steps:
+      - name: Resolve release tag and version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${{ github.event.release.tag_name }}"
+          fi
+
+          if [[ -z "$TAG" || "$TAG" != v* ]]; then
+            echo "Error: release tag must start with 'v' (got: '${TAG}')." >&2
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]]; then
+            echo "Error: invalid semantic version '${VERSION}' derived from tag '${TAG}'." >&2
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag '${TAG}' (version '${VERSION}')."
+
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Verify updater signing secret and version match
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+            echo "Error: GitHub Actions secret TAURI_SIGNING_PRIVATE_KEY is not set." >&2
+            exit 1
+          fi
+
+          EXPECTED_VERSION="${{ steps.meta.outputs.version }}"
+          CONF_VERSION="$(python -c 'import json, pathlib; print(json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"])')"
+          if [[ "$CONF_VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "Error: src-tauri/tauri.conf.json version ('${CONF_VERSION}') does not match release tag '${{ steps.meta.outputs.tag }}' (expected '${EXPECTED_VERSION}')." >&2
+            exit 1
+          fi
+          echo "Verified src-tauri/tauri.conf.json version matches ${EXPECTED_VERSION}."
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows NSIS installer and updater signature
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          pnpm tauri build --bundles nsis
+
+      - name: Stage Windows installer, merge latest.json, and upload to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set +x
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          REPO="${{ github.repository }}"
+
+          NSIS_DIR="src-tauri/target/release/bundle/nsis"
+          EXE_SRC="$(find "$NSIS_DIR" -maxdepth 1 -type f -name '*-setup.exe' | head -n 1)"
+          SIG_SRC="$(find "$NSIS_DIR" -maxdepth 1 -type f -name '*-setup.exe.sig' | head -n 1)"
+
+          if [[ -z "$EXE_SRC" || ! -f "$EXE_SRC" ]]; then
+            echo "Error: built NSIS installer (*-setup.exe) not found in ${NSIS_DIR}." >&2
+            ls -la "$NSIS_DIR" >&2 || true
+            exit 1
+          fi
+          if [[ -z "$SIG_SRC" || ! -f "$SIG_SRC" ]]; then
+            echo "Error: updater signature (*-setup.exe.sig) not found in ${NSIS_DIR}." >&2
+            ls -la "$NSIS_DIR" >&2 || true
+            exit 1
+          fi
+
+          STAGE_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_DIR"' EXIT
+
+          ASSET_EXE="Glass-Notes-${VERSION}-x64-setup.exe"
+          ASSET_SIG="${ASSET_EXE}.sig"
+          cp "$EXE_SRC" "${STAGE_DIR}/${ASSET_EXE}"
+          cp "$SIG_SRC" "${STAGE_DIR}/${ASSET_SIG}"
+
+          # Verify the GitHub Release exists before downloading latest.json.
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Error: GitHub Release '${TAG}' does not exist on ${REPO}." >&2
+            exit 1
+          fi
+
+          EXISTING_LATEST="${STAGE_DIR}/latest.existing.json"
+          if gh release download "$TAG" --repo "$REPO" --pattern "latest.json" --dir "$STAGE_DIR" --clobber 2>/dev/null; then
+            mv "${STAGE_DIR}/latest.json" "$EXISTING_LATEST"
+            echo "Downloaded existing latest.json from release ${TAG}; merging windows-x86_64."
+          else
+            echo "No existing latest.json on release ${TAG}; initializing manifest with windows-x86_64."
+          fi
+
+          ASSET_URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET_EXE}"
+          MERGE_ARGS=(
+            --output "${STAGE_DIR}/latest.json"
+            --version "$VERSION"
+            --platform "windows-x86_64"
+            --url "$ASSET_URL"
+            --signature-file "${STAGE_DIR}/${ASSET_SIG}"
+          )
+          if [[ -f "$EXISTING_LATEST" ]]; then
+            MERGE_ARGS+=(--input "$EXISTING_LATEST")
+          fi
+          python scripts/merge-latest-json.py "${MERGE_ARGS[@]}"
+
+          echo "Uploading ${ASSET_EXE}, ${ASSET_SIG}, and merged latest.json to ${TAG}..."
+          gh release upload "$TAG" \
+            --repo "$REPO" \
+            --clobber \
+            "${STAGE_DIR}/${ASSET_EXE}" \
+            "${STAGE_DIR}/${ASSET_SIG}" \
+            "${STAGE_DIR}/latest.json"
+
+          echo "Successfully attached Windows x64 assets to ${TAG}."
