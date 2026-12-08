@@ -81,11 +81,12 @@ fn main() {
         .manage(Arc::clone(&quit_coordinator))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(store) = app.try_state::<Arc<Store>>() {
-                if let Ok(main_window) = windows::ensure_main_window(app, store.inner()) {
-                    let _ = main_window.show();
-                    let _ = main_window.unminimize();
-                    let _ = main_window.set_focus();
+                // Leave Stickies Only too, so the mode, the tray tick and the next
+                // launch agree with the main window the user just asked for.
+                if let Err(err) = windows::stickies::show_main_window(app, store.inner()) {
+                    eprintln!("Glass Notes: failed to show main window for second launch: {err}");
                 }
+                windows::tray::refresh_tray_menu(app);
             } else if let Some(main_window) = app.get_webview_window("main") {
                 let _ = main_window.show();
                 let _ = main_window.unminimize();
