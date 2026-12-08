@@ -34,6 +34,25 @@ where
         .map_err(|err| format!("Background store task failed: {err}"))?
 }
 
+/// Runs work that may create a webview window (stickies, a recreated main
+/// window) off the main thread. A sync command runs inside WebView2's IPC
+/// handler on Windows, and building a window there deadlocks every webview
+/// (wry#583), so window-creating commands must be async and use this helper.
+async fn run_window_task<T, F>(
+    app: AppHandle,
+    store: State<'_, Arc<Store>>,
+    task: F,
+) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppHandle, &Store) -> Result<T, String> + Send + 'static,
+{
+    let store = Arc::clone(store.inner());
+    tauri::async_runtime::spawn_blocking(move || task(&app, &store))
+        .await
+        .map_err(|err| format!("Background window task failed: {err}"))?
+}
+
 #[tauri::command]
 pub fn set_glass_strength(window: WebviewWindow, strength: GlassStrength) -> Result<(), String> {
     platform::apply_glass(&window, strength)
@@ -205,12 +224,15 @@ pub async fn get_sticky(
 }
 
 #[tauri::command]
-pub fn open_sticky(
+pub async fn open_sticky(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
     note_id: String,
 ) -> Result<StickyRecord, String> {
-    stickies::open_sticky(&app, store.inner(), &note_id)
+    run_window_task(app, store, move |app, store| {
+        stickies::open_sticky(app, store, &note_id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -238,21 +260,27 @@ pub async fn get_stickies_only(store: State<'_, Arc<Store>>) -> Result<bool, Str
 }
 
 #[tauri::command]
-pub fn set_stickies_only(
+pub async fn set_stickies_only(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
     enabled: bool,
 ) -> Result<bool, String> {
-    let result = stickies::set_stickies_only(&app, store.inner(), enabled)?;
-    tray::refresh_tray_menu(&app);
-    Ok(result)
+    run_window_task(app, store, move |app, store| {
+        let result = stickies::set_stickies_only(app, store, enabled)?;
+        tray::refresh_tray_menu(app);
+        Ok(result)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn show_main_window(app: AppHandle, store: State<'_, Arc<Store>>) -> Result<(), String> {
-    stickies::show_main_window(&app, store.inner())?;
-    tray::refresh_tray_menu(&app);
-    Ok(())
+pub async fn show_main_window(app: AppHandle, store: State<'_, Arc<Store>>) -> Result<(), String> {
+    run_window_task(app, store, |app, store| {
+        stickies::show_main_window(app, store)?;
+        tray::refresh_tray_menu(app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -636,31 +664,82 @@ pub fn hide_menubar_panel(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_sticky_from_menubar(
+pub async fn open_sticky_from_menubar(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
     note_id: String,
 ) -> Result<StickyRecord, String> {
-    menubar::open_sticky_from_menubar(&app, store.inner(), &note_id)
+    run_window_task(app, store, move |app, store| {
+        menubar::open_sticky_from_menubar(app, store, &note_id)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn create_note_from_menubar(
+pub async fn create_note_from_menubar(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
 ) -> Result<StickyRecord, String> {
-    let record = menubar::create_note_from_menubar(&app, store.inner())?;
-    tray::refresh_tray_menu(&app);
-    Ok(record)
+    run_window_task(app, store, |app, store| {
+        let record = menubar::create_note_from_menubar(app, store)?;
+        tray::refresh_tray_menu(app);
+        Ok(record)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn open_note_in_main_from_menubar(
+pub async fn open_note_in_main_from_menubar(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
     note_id: String,
 ) -> Result<(), String> {
-    menubar::open_note_in_main_from_menubar(&app, store.inner(), &note_id)?;
-    tray::refresh_tray_menu(&app);
-    Ok(())
+    run_window_task(app, store, move |app, store| {
+        menubar::open_note_in_main_from_menubar(app, store, &note_id)?;
+        tray::refresh_tray_menu(app);
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    /// Helpers that can build a webview window. Calling them from a sync
+    /// command deadlocks every webview on Windows (wry#583), so any command
+    /// that reaches them must be `async` and go through `run_window_task`.
+    const WINDOW_CREATING_CALLS: &[&str] = &[
+        "stickies::open_sticky",
+        "stickies::set_stickies_only",
+        "stickies::show_main_window",
+        "stickies::create_quick_sticky_note",
+        "menubar::open_sticky_from_menubar",
+        "menubar::create_note_from_menubar",
+        "menubar::open_note_in_main_from_menubar",
+        "menubar::init_menubar_panel",
+        "ensure_main_window",
+    ];
+
+    #[test]
+    fn window_creating_commands_are_async() {
+        let source = include_str!("commands.rs");
+        let source = source.split("#[cfg(test)]").next().unwrap_or(source);
+        let mut checked = 0;
+        for chunk in source.split("#[tauri::command]").skip(1) {
+            let header = chunk.lines().find(|l| l.contains("fn ")).unwrap_or("");
+            if WINDOW_CREATING_CALLS
+                .iter()
+                .any(|call| chunk.contains(call))
+            {
+                checked += 1;
+                assert!(
+                    header.contains("async fn"),
+                    "command must be async because it can create a window: {header}"
+                );
+            }
+        }
+        assert!(
+            checked >= 6,
+            "expected to check the window-creating commands"
+        );
+    }
 }
