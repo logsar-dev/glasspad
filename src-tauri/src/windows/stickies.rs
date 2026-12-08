@@ -634,6 +634,12 @@ pub fn update_sticky(
     Ok(saved)
 }
 
+/// In Stickies Only mode the main window is hidden, so closing the last sticky
+/// would leave no Glass Notes window on screen; leave the mode instead.
+fn should_leave_stickies_only(stickies_only: bool, other_open_stickies: usize) -> bool {
+    stickies_only && other_open_stickies == 0
+}
+
 pub fn close_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<(), String> {
     store.delete_sticky(note_id)?;
     let label = sticky_label_for_note(note_id);
@@ -643,6 +649,15 @@ pub fn close_sticky(app: &AppHandle, store: &Store, note_id: &str) -> Result<(),
         platform::clear_window_state(&label);
     }
     events::emit_sticky_changed(app, note_id);
+
+    let other_open_stickies = app
+        .webview_windows()
+        .into_keys()
+        .filter(|other| *other != label && note_id_from_sticky_label(other).is_some())
+        .count();
+    if should_leave_stickies_only(load_stickies_only(store), other_open_stickies) {
+        set_stickies_only(app, store, false)?;
+    }
     Ok(())
 }
 
@@ -974,6 +989,13 @@ pub fn reconcile_stickies_after_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_last_sticky_leaves_stickies_only_mode() {
+        assert!(should_leave_stickies_only(true, 0));
+        assert!(!should_leave_stickies_only(true, 1));
+        assert!(!should_leave_stickies_only(false, 0));
+    }
 
     #[test]
     fn minimized_or_hidden_stickies_are_revealed_by_tray_toggle() {

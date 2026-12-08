@@ -246,12 +246,17 @@ pub fn update_sticky(
 }
 
 #[tauri::command]
-pub fn close_sticky(
+pub async fn close_sticky(
     app: AppHandle,
     store: State<'_, Arc<Store>>,
     note_id: String,
 ) -> Result<(), String> {
-    stickies::close_sticky(&app, store.inner(), &note_id)
+    run_window_task(app, store, move |app, store| {
+        stickies::close_sticky(app, store, &note_id)?;
+        tray::refresh_tray_menu(app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -709,6 +714,8 @@ mod tests {
     /// that reaches them must be `async` and go through `run_window_task`.
     const WINDOW_CREATING_CALLS: &[&str] = &[
         "stickies::open_sticky",
+        // Can leave Stickies Only mode, which may recreate the main window.
+        "stickies::close_sticky",
         "stickies::set_stickies_only",
         "stickies::show_main_window",
         "stickies::create_quick_sticky_note",
