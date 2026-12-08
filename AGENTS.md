@@ -14,17 +14,10 @@ copied below.
 
 ## Current phase
 
-**macOS 1.1.0 released** (2026-12-07): signed with Developer ID
-`al-amin balogun (9W3ZKXXD4J)` and notarized; includes the menu bar notes
-panel and the floating-window crash / x-close hotfix. Nothing to build until the
-owner names the next task.
-
-Backlog (owner picks):
-- `scripts/release-macos.sh`: retry `notarytool wait` on network errors
-  (re-run `xcrun notarytool wait <id>` up to 5 times with 30 s pauses) and add a
-  `--resume <submission-id>` mode that skips the build when a notarized DMG
-  already exists, so a dropped connection never forces a full rebuild.
-- Windows pass (`docs/phases/windows-pass.md`).
+**Windows pass (release 1.2.0, both platforms).** Brief:
+`docs/phases/windows-pass.md`. macOS 1.1.0 is released, signed and notarized.
+Build Part A and Part B, push, CI green, prepare the rc dry run, write the
+report, then stop. The owner tests on Windows 11 and runs the release.
 
 ## Mac-first (owner decision, 2026-12-05)
 
