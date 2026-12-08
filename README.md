@@ -62,30 +62,49 @@ pnpm tauri build --target universal-apple-darwin
 
 Installers are emitted under `src-tauri/target/release/bundle/` (or `src-tauri/target/universal-apple-darwin/release/bundle/` for macOS universal builds).
 
-## First launch (macOS)
+## Downloading & First Launch
 
-Until Developer ID signing and notarization are enabled, macOS releases are built with ad-hoc signing (universal Apple Silicon + Intel). On first launch:
+Download installers from [GitHub Releases](https://github.com/logsar-dev/glasspad/releases/latest):
 
-1. Open the downloaded `.dmg` and drag **Glass Notes** to **Applications**.
-2. Open **Glass Notes**. If macOS says the app cannot be opened because it is from an unidentified developer, click **Done** (or **Cancel**).
-3. Open **System Settings → Privacy & Security**, scroll to the **Security** section, and click **Open Anyway** next to Glass Notes.
+### macOS (universal: Apple Silicon & Intel)
 
-Built-in updates still verify signatures using Glass Notes' own updater signing key.
+1. Download `Glass-Notes-<version>-universal.dmg`, open it, and drag **Glass Notes** to **Applications**.
+2. Releases from `1.1.0` onward are Developer ID signed and notarized, so Gatekeeper opens them directly. (If you ever install an ad-hoc build, open **System Settings → Privacy & Security** and click **Open Anyway** once.)
 
-## Releasing (macOS)
+### Windows (Windows 11 & Windows 10 22H2, x64)
 
-Releases are built locally on macOS and published to GitHub Releases on `logsar-dev/glasspad`:
+1. Download `Glass-Notes-<version>-x64-setup.exe` and run it. It installs per-user (no administrator prompt required) and automatically downloads the WebView2 runtime if it is missing.
+2. Because the Windows installer is not yet Authenticode-signed, Windows SmartScreen will show **"Windows protected your PC"** on first run. Click **More info** and then **Run anyway**.
 
-```bash
-./scripts/release-macos.sh 1.0.0
-```
+Built-in updates on both macOS and Windows verify signatures using Glass Notes' own Tauri updater signing key.
 
-Prerequisites on the release Mac:
+## Releasing
 
-- Both Apple Rust targets installed (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`)
-- Updater private key at `~/.tauri/glasspad.key` (password prompted interactively, never stored)
-- Authenticated GitHub CLI (`gh auth status`)
-- Optional for signed & notarized mode: a **Developer ID Application** certificate in the login keychain and an `xcrun notarytool` keychain profile named `glasspad-notary`. If no Developer ID certificate is present, the script automatically builds in ad-hoc mode and skips notarization.
+Releases ship macOS and Windows together from the same GitHub Release on `logsar-dev/glasspad`, with a single merged `latest.json` covering both `darwin-*` and `windows-x86_64`.
+
+1. Run the macOS release script on the release Mac:
+
+   ```bash
+   ./scripts/release-macos.sh 1.2.0
+   ```
+
+   This runs local checks, bumps versions, builds the universal macOS `.dmg` and updater archive, signs and notarizes with automatic wait retries, pushes the tag, and publishes the GitHub Release with the macOS assets and initial `latest.json`.
+   - If Apple notarization waiting is interrupted, resume without rebuilding using the printed submission ID:
+     ```bash
+     ./scripts/release-macos.sh 1.2.0 --resume <submission-id>
+     ```
+   - Pre-release tags (such as `1.2.0-rc.1`) are automatically marked as pre-releases on GitHub.
+
+2. Publishing the GitHub Release automatically triggers [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) on `windows-latest`, which:
+   - Checks out the release tag and verifies `src-tauri/tauri.conf.json` matches the tag version,
+   - Builds the signed updater NSIS installer (`Glass-Notes-<version>-x64-setup.exe` + `.sig`),
+   - Downloads the release's `latest.json`, merges `"windows-x86_64"` while preserving all `darwin-*` entries, and uploads the Windows assets and merged `latest.json` back to the release.
+   - To re-run or dry-run Windows packaging against an existing tag (for example a pre-release `v1.2.0-rc.1`), trigger **Actions → Release Windows → Run workflow** with that tag.
+
+### Release prerequisites
+
+- **Release Mac:** Both Apple Rust targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), updater private key at `~/.tauri/glasspad.key` (password prompted interactively, never stored), authenticated `gh auth status`, Developer ID Application certificate in the login keychain, and `xcrun notarytool` keychain profile `glasspad-notary`.
+- **GitHub Actions secrets (`logsar-dev/glasspad`):** `TAURI_SIGNING_PRIVATE_KEY` (contents of `~/.tauri/glasspad.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key password, or empty if none).
 
 ## Folder Layout
 
@@ -93,23 +112,26 @@ Prerequisites on the release Mac:
 src-tauri/src/
   main.rs            app start, plugins, tray
   commands.rs        functions the interface calls
+  crash_log.rs       panic hook, crash reports, runtime error log
   events.rs          change events sent to every window
   io.rs              import and export
   store/             SQLite, migrations, search, backups
-  windows/           main window, float mode, sticky windows
+  windows/           main window, float mode, sticky windows, tray panel
   platform/
     mod.rs           shared interface (the only entry point to OS code)
     macos.rs         panels, native glass
-    windows.rs       Acrylic, Mica, top-most
+    windows.rs       Acrylic, blur fallback, DWM corners, top-most
 src/
   app/               main window: sidebar, tabs, editor
   sticky/            sticky window
+  menubar/           tray / menu bar notes panel
   components/        title bar, glass panel, toasts, settings
   editor/            CodeMirror setup, task checkboxes
   state/             Zustand stores, event listeners
   theme/             tokens.css, tints, dark and light
   backdrops/         Studio, Grid, Minimal assets
 tests/               Vitest specs
-.github/workflows/   ci.yml (every push and pull request)
+scripts/             release-macos.sh, merge-latest-json.py
+.github/workflows/   ci.yml (every push/PR), release-windows.yml (releases)
 docs/phases/         one brief per phase
 ```
