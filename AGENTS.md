@@ -156,4 +156,5 @@ docs/phases/         one brief per phase
 | 5 | Sticky windows | Done — CI green, see docs/reports/phase-5.md |
 | 6 | System features | Done — CI green, see docs/reports/phase-6.md |
 | 7 | Backdrops and files | Done — CI green (verified in Phase 8 run 47678674455), see docs/reports/phase-7.md |
-| 8 | Hardening and 1.0 release | Ready for owner release (`./scripts/release-macos.sh 1.0.0` -> `1.0.1`) — CI green, see docs/reports/phase-8.md |
+| 8 | Hardening and 1.0 release | Done — macOS 1.0.0 and 1.1.0 (signed & notarized) released |
+| W | Windows pass (1.2.0) | Part A & B built — CI green (run 48116758854), ready for owner `v1.2.0-rc.1` dry run & Windows 11 QA; see `docs/reports/windows-pass.md` and `docs/reviews/windows-checklist.md` |
