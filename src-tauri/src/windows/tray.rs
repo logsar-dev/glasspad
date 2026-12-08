@@ -122,14 +122,22 @@ pub fn init_tray(app: &AppHandle, store: &Store) -> Result<(), String> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
+            let expected_state = if platform::tray_toggle_on_mouse_up() {
+                MouseButtonState::Up
+            } else {
+                MouseButtonState::Down
+            };
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Down,
+                button_state,
                 rect,
                 position,
                 ..
             } = event
             {
+                if button_state != expected_state {
+                    return;
+                }
                 let app_handle = tray.app_handle().clone();
                 let _ = tray.app_handle().run_on_main_thread(move || {
                     if let Err(err) =

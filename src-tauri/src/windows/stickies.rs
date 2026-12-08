@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
@@ -32,13 +32,14 @@ const CASCADE_COLLISION_DISTANCE: i32 = 12;
 static STICKY_BOUNDS_GENS: LazyLock<Mutex<HashMap<String, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MonitorBounds {
     pub id: String,
     pub x: i32,
     pub y: i32,
     pub w: u32,
     pub h: u32,
+    pub scale_factor: f64,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -70,17 +71,43 @@ pub fn format_monitor_id(name: Option<&str>, width: u32, height: u32) -> String 
 pub(crate) fn monitor_to_bounds(monitor: &Monitor) -> MonitorBounds {
     let scale = monitor.scale_factor();
     let safe_scale = if scale > 0.0 { scale } else { 1.0 };
-    let pos = monitor.position().to_logical::<f64>(safe_scale);
-    let size = monitor.size().to_logical::<f64>(safe_scale);
+    // Keep full monitor size for `id` so saved monitor IDs remain backwards
+    // compatible, while clamping window geometry to `work_area()` so stickies
+    // never land behind the Windows taskbar or macOS menu bar / Dock.
+    let full_size = monitor.size().to_logical::<f64>(safe_scale);
+    let id_w = full_size.width.round().max(1.0) as u32;
+    let id_h = full_size.height.round().max(1.0) as u32;
+
+    let wa = monitor.work_area();
+    let pos = wa.position.to_logical::<f64>(safe_scale);
+    let size = wa.size.to_logical::<f64>(safe_scale);
     let w = size.width.round().max(1.0) as u32;
     let h = size.height.round().max(1.0) as u32;
     MonitorBounds {
-        id: format_monitor_id(monitor.name().map(String::as_str), w, h),
+        id: format_monitor_id(monitor.name().map(String::as_str), id_w, id_h),
         x: pos.x.round() as i32,
         y: pos.y.round() as i32,
         w,
         h,
+        scale_factor: safe_scale,
     }
+}
+
+/// Converts a logical window origin stored relative to `target_scale` into the
+/// exact physical desktop coordinate for `PhysicalPosition`. On mixed-DPI
+/// Windows multi-monitor setups, using `PhysicalPosition` with the target
+/// monitor's scale prevents a newly-created window from being placed using the
+/// primary monitor's DPI scale factor.
+pub fn logical_origin_to_physical(x: i32, y: i32, target_scale: f64) -> (i32, i32) {
+    let safe_scale = if target_scale > 0.0 {
+        target_scale
+    } else {
+        1.0
+    };
+    (
+        (f64::from(x) * safe_scale).round() as i32,
+        (f64::from(y) * safe_scale).round() as i32,
+    )
 }
 
 pub(crate) fn collect_monitors(app: &AppHandle) -> (Vec<MonitorBounds>, Option<MonitorBounds>) {
@@ -330,6 +357,7 @@ fn spawn_sticky_window(
     note_title: &str,
     record: &StickyRecord,
     rect: WindowRect,
+    target_scale: f64,
 ) -> Result<WebviewWindow, String> {
     let label = sticky_label_for_note(&record.note_id);
     let effective_h = if record.rolled_up {
@@ -393,7 +421,9 @@ fn spawn_sticky_window(
         }
     }
 
-    let _ = win.set_position(LogicalPosition::new(f64::from(rect.x), f64::from(rect.y)));
+    let (phys_x, phys_y) = logical_origin_to_physical(rect.x, rect.y, target_scale);
+    let _ = win.set_position(PhysicalPosition::new(phys_x, phys_y));
+    let _ = win.set_size(LogicalSize::new(f64::from(rect.w), f64::from(effective_h)));
     let _ = win.show();
 
     Ok(win)
@@ -433,8 +463,14 @@ pub fn open_sticky_near_anchor(
     }
 
     let (monitors, primary) = collect_monitors(app);
-    let (record, rect) = if let Some(saved) = store.get_sticky(note_id)? {
+    let (record, rect, target_scale) = if let Some(saved) = store.get_sticky(note_id)? {
         let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let target_scale = monitors
+            .iter()
+            .find(|m| m.id == monitor_id)
+            .or(primary.as_ref())
+            .map(|m| m.scale_factor)
+            .unwrap_or(1.0);
         let updated = StickyRecord {
             monitor: monitor_id,
             x: Some(resolved_rect.x),
@@ -443,10 +479,10 @@ pub fn open_sticky_near_anchor(
             h: Some(resolved_rect.h),
             ..saved.clone()
         };
-        (store.upsert_sticky(&updated)?, resolved_rect)
+        (store.upsert_sticky(&updated)?, resolved_rect, target_scale)
     } else {
         let origins = existing_sticky_origins(app);
-        let (x, y, monitor_id) = if let Some(panel_rect) = anchor_panel {
+        let (x, y, monitor_id, target_scale) = if let Some(panel_rect) = anchor_panel {
             let target_mon = monitors
                 .iter()
                 .find(|m| {
@@ -463,6 +499,7 @@ pub fn open_sticky_near_anchor(
                 y: 0,
                 w: 1440,
                 h: 900,
+                scale_factor: 1.0,
             });
             let (sx, sy) = crate::windows::menubar::compute_sticky_near_panel_position(
                 panel_rect,
@@ -471,7 +508,15 @@ pub fn open_sticky_near_anchor(
                 DEFAULT_STICKY_HEIGHT,
                 &screen,
             );
-            (sx, sy, target_mon.map(|m| m.id).unwrap_or_default())
+            (
+                sx,
+                sy,
+                target_mon
+                    .as_ref()
+                    .map(|m| m.id.clone())
+                    .unwrap_or_default(),
+                screen.scale_factor,
+            )
         } else {
             let (cursor, cursor_mon) = cursor_logical_position(app, &monitors);
             let target_mon = cursor_mon.or(primary);
@@ -482,7 +527,15 @@ pub fn open_sticky_near_anchor(
                 DEFAULT_STICKY_HEIGHT,
                 target_mon.as_ref(),
             );
-            (sx, sy, target_mon.map(|m| m.id).unwrap_or_default())
+            (
+                sx,
+                sy,
+                target_mon
+                    .as_ref()
+                    .map(|m| m.id.clone())
+                    .unwrap_or_default(),
+                target_mon.as_ref().map(|m| m.scale_factor).unwrap_or(1.0),
+            )
         };
         let created = StickyRecord::new_default(
             note_id.to_string(),
@@ -498,13 +551,13 @@ pub fn open_sticky_near_anchor(
             w: DEFAULT_STICKY_WIDTH,
             h: DEFAULT_STICKY_HEIGHT,
         };
-        (store.upsert_sticky(&created)?, rect)
+        (store.upsert_sticky(&created)?, rect, target_scale)
     };
 
     if app.get_webview_window(&label).is_none() {
         // Clear any stale platform panel tracking before reusing `sticky-<id>`.
         platform::clear_window_state(&label);
-        let win = spawn_sticky_window(app, store, &note.title, &record, rect)?;
+        let win = spawn_sticky_window(app, store, &note.title, &record, rect, target_scale)?;
         if record.on_top {
             let _ = platform::focus_floating_window(&win);
         } else {
@@ -789,6 +842,12 @@ pub fn restore_stickies_on_launch(app: &AppHandle, store: &Store) -> Result<(), 
             continue;
         }
         let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let target_scale = monitors
+            .iter()
+            .find(|m| m.id == monitor_id)
+            .or(primary.as_ref())
+            .map(|m| m.scale_factor)
+            .unwrap_or(1.0);
         let adjusted = StickyRecord {
             monitor: monitor_id,
             x: Some(resolved_rect.x),
@@ -800,7 +859,14 @@ pub fn restore_stickies_on_launch(app: &AppHandle, store: &Store) -> Result<(), 
         if adjusted != saved {
             let _ = store.upsert_sticky(&adjusted);
         }
-        match spawn_sticky_window(app, store, &note.title, &adjusted, resolved_rect) {
+        match spawn_sticky_window(
+            app,
+            store,
+            &note.title,
+            &adjusted,
+            resolved_rect,
+            target_scale,
+        ) {
             Ok(_) => opened_count += 1,
             Err(err) => {
                 eprintln!(
@@ -863,6 +929,12 @@ pub fn reconcile_stickies_after_import(
             continue;
         }
         let (resolved_rect, monitor_id) = resolve_sticky_rect(&saved, &monitors, primary.as_ref());
+        let target_scale = monitors
+            .iter()
+            .find(|m| m.id == monitor_id)
+            .or(primary.as_ref())
+            .map(|m| m.scale_factor)
+            .unwrap_or(1.0);
         let adjusted = StickyRecord {
             monitor: monitor_id,
             x: Some(resolved_rect.x),
@@ -874,7 +946,14 @@ pub fn reconcile_stickies_after_import(
         if adjusted != saved {
             let _ = store.upsert_sticky(&adjusted);
         }
-        let _ = spawn_sticky_window(app, store, &note.title, &adjusted, resolved_rect);
+        let _ = spawn_sticky_window(
+            app,
+            store,
+            &note.title,
+            &adjusted,
+            resolved_rect,
+            target_scale,
+        );
     }
 
     Ok(())
@@ -891,6 +970,7 @@ mod tests {
             y: 0,
             w: 1440,
             h: 900,
+            scale_factor: 2.0,
         }
     }
 
@@ -901,6 +981,7 @@ mod tests {
             y: 0,
             w: 2560,
             h: 1440,
+            scale_factor: 1.0,
         }
     }
 
@@ -1004,5 +1085,56 @@ mod tests {
             "Built-in Retina Display:1512x982"
         );
         assert_eq!(format_monitor_id(None, 1920, 1080), "display:1920x1080");
+    }
+
+    #[test]
+    fn restores_sticky_accurately_across_mixed_dpi_windows_monitors() {
+        // Primary: 1920x1080 @ 100% (work area 1920x1032 with bottom taskbar).
+        let primary = MonitorBounds {
+            id: "\\\\.\\DISPLAY1:1920x1080".to_string(),
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1032,
+            scale_factor: 1.0,
+        };
+        // Secondary to the right: physical (1920, 0), 3840x2160 @ 150%
+        // -> logical origin (1280, 0), logical work area 2560x1392.
+        let secondary = MonitorBounds {
+            id: "\\\\.\\DISPLAY2:2560x1440".to_string(),
+            x: 1280,
+            y: 0,
+            w: 2560,
+            h: 1392,
+            scale_factor: 1.5,
+        };
+
+        // Sticky saved on secondary at physical (2100, 150) -> logical (1400, 100).
+        let saved = StickyRecord {
+            note_id: "dpi-note".to_string(),
+            monitor: secondary.id.clone(),
+            x: Some(1400),
+            y: Some(100),
+            w: Some(280),
+            h: Some(280),
+            tint: "clear".to_string(),
+            opacity: 0.7,
+            rolled_up: false,
+            on_top: true,
+            click_through: false,
+        };
+
+        let (rect, monitor_id) = resolve_sticky_rect(
+            &saved,
+            &[primary.clone(), secondary.clone()],
+            Some(&primary),
+        );
+        assert_eq!(monitor_id, secondary.id);
+        assert_eq!(rect.x, 1400);
+        assert_eq!(rect.y, 100);
+
+        // Restoring with secondary's scale_factor yields the exact physical coordinate (2100, 150).
+        let (phys_x, phys_y) = logical_origin_to_physical(rect.x, rect.y, secondary.scale_factor);
+        assert_eq!((phys_x, phys_y), (2100, 150));
     }
 }

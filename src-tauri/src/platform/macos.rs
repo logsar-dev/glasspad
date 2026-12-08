@@ -200,6 +200,14 @@ fn prepare_panel_on_main(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+pub fn is_macos() -> bool {
+    true
+}
+
+pub fn tray_toggle_on_mouse_up() -> bool {
+    false
+}
+
 pub fn default_app_data_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| {
         PathBuf::from(home)

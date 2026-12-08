@@ -2,7 +2,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::{
-    AppHandle, LogicalPosition, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindow,
+    AppHandle, Manager, Monitor, PhysicalPosition, Rect, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
@@ -10,9 +10,7 @@ use crate::crash_log;
 use crate::events;
 use crate::platform;
 use crate::store::Store;
-use crate::windows::stickies::{
-    self, collect_monitors, monitor_to_bounds, MonitorBounds, STICKY_CASCADE_STEP,
-};
+use crate::windows::stickies::{self, collect_monitors, MonitorBounds, STICKY_CASCADE_STEP};
 use crate::windows::{capture_window_rect, WindowRect};
 
 pub const MENUBAR_PANEL_LABEL: &str = "menubar-panel";
@@ -26,50 +24,175 @@ const CASCADE_COLLISION_DISTANCE: i32 = 12;
 
 static LAST_BLUR_HIDDEN_AT: LazyLock<Mutex<Option<Instant>>> = LazyLock::new(|| Mutex::new(None));
 
-/// Computes the top-left logical position for the menu bar panel anchored to a
-/// tray icon rect, keeping the panel fully inside `screen`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+impl ScreenRect {
+    fn right(self) -> i32 {
+        self.x.saturating_add(i32::try_from(self.w).unwrap_or(0))
+    }
+
+    fn bottom(self) -> i32 {
+        self.y.saturating_add(i32::try_from(self.h).unwrap_or(0))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TaskbarEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// Detects which screen edge hosts the taskbar / menu bar by comparing the
+/// monitor's full rectangle against its usable work area, falling back to
+/// the tray icon's position when both rects match (e.g. auto-hide taskbar).
+fn detect_taskbar_edge(
+    icon: ScreenRect,
+    monitor: ScreenRect,
+    work_area: ScreenRect,
+) -> TaskbarEdge {
+    let top_inset = work_area.y.saturating_sub(monitor.y).max(0);
+    let bottom_inset = monitor.bottom().saturating_sub(work_area.bottom()).max(0);
+    let left_inset = work_area.x.saturating_sub(monitor.x).max(0);
+    let right_inset = monitor.right().saturating_sub(work_area.right()).max(0);
+
+    let max_inset = top_inset.max(bottom_inset).max(left_inset).max(right_inset);
+    if max_inset > 0 {
+        // When both top menu bar and bottom Dock/taskbar exist (e.g. macOS),
+        // prefer the edge closest to the clicked tray icon.
+        let icon_cx = icon
+            .x
+            .saturating_add(i32::try_from(icon.w / 2).unwrap_or(0));
+        let icon_cy = icon
+            .y
+            .saturating_add(i32::try_from(icon.h / 2).unwrap_or(0));
+        let dist_top = icon_cy.saturating_sub(monitor.y).abs();
+        let dist_bottom = monitor.bottom().saturating_sub(icon_cy).abs();
+        let dist_left = icon_cx.saturating_sub(monitor.x).abs();
+        let dist_right = monitor.right().saturating_sub(icon_cx).abs();
+
+        let candidates = [
+            (TaskbarEdge::Top, top_inset > 0, dist_top),
+            (TaskbarEdge::Bottom, bottom_inset > 0, dist_bottom),
+            (TaskbarEdge::Left, left_inset > 0, dist_left),
+            (TaskbarEdge::Right, right_inset > 0, dist_right),
+        ];
+        if let Some((edge, _, _)) = candidates
+            .into_iter()
+            .filter(|(_, has_inset, _)| *has_inset)
+            .min_by_key(|(_, _, dist)| *dist)
+        {
+            return edge;
+        }
+    }
+
+    // Fallback (e.g. Windows auto-hide taskbar where work_area == monitor):
+    // pick the closest monitor edge to the icon.
+    let icon_cx = icon
+        .x
+        .saturating_add(i32::try_from(icon.w / 2).unwrap_or(0));
+    let icon_cy = icon
+        .y
+        .saturating_add(i32::try_from(icon.h / 2).unwrap_or(0));
+    let dist_top = icon_cy.saturating_sub(monitor.y).abs();
+    let dist_bottom = monitor.bottom().saturating_sub(icon_cy).abs();
+    let dist_left = icon_cx.saturating_sub(monitor.x).abs();
+    let dist_right = monitor.right().saturating_sub(icon_cx).abs();
+
+    let min_v = dist_top.min(dist_bottom);
+    let min_h = dist_left.min(dist_right);
+    if min_v <= min_h {
+        if dist_top <= dist_bottom {
+            TaskbarEdge::Top
+        } else {
+            TaskbarEdge::Bottom
+        }
+    } else if dist_left <= dist_right {
+        TaskbarEdge::Left
+    } else {
+        TaskbarEdge::Right
+    }
+}
+
+/// Computes the top-left position for the tray / menu bar notes panel anchored
+/// to `icon`, keeping the panel fully inside `work_area` with `margin` / `gap`.
 ///
-/// Places the panel directly below the icon when the icon is in the upper half
-/// of the screen (macOS menu bar / top taskbar), and directly above the icon
-/// when the icon is in the lower half (Windows bottom taskbar).
-pub fn compute_menubar_panel_position(
-    icon_x: i32,
-    icon_y: i32,
-    icon_w: u32,
-    icon_h: u32,
+/// Works in any consistent coordinate space (physical pixels on live monitors
+/// for mixed-DPI accuracy, or logical units in tests):
+/// - Bottom taskbar -> opens **above** the taskbar, centered on the icon.
+/// - Top taskbar / macOS menu bar -> opens **below** the bar, centered on the icon.
+/// - Left taskbar -> opens **to the right** of the taskbar, aligned with the icon.
+/// - Right taskbar -> opens **to the left** of the taskbar, aligned with the icon.
+pub fn compute_menubar_panel_position_in_work_area(
+    icon: ScreenRect,
     panel_w: u32,
     panel_h: u32,
-    screen: &MonitorBounds,
+    monitor: ScreenRect,
+    work_area: ScreenRect,
+    gap: i32,
+    margin: i32,
 ) -> (i32, i32) {
-    let icon_center_x = icon_x.saturating_add(i32::try_from(icon_w / 2).unwrap_or(0));
-    let raw_x = icon_center_x.saturating_sub(i32::try_from(panel_w / 2).unwrap_or(0));
-
-    let screen_mid_y = screen
+    let pw = i32::try_from(panel_w).unwrap_or(0);
+    let ph = i32::try_from(panel_h).unwrap_or(0);
+    let icon_center_x = icon
+        .x
+        .saturating_add(i32::try_from(icon.w / 2).unwrap_or(0));
+    let icon_center_y = icon
         .y
-        .saturating_add(i32::try_from(screen.h / 2).unwrap_or(0));
-    let raw_y = if icon_y <= screen_mid_y {
-        icon_y
-            .saturating_add(i32::try_from(icon_h).unwrap_or(0))
-            .saturating_add(MENUBAR_PANEL_GAP)
-    } else {
-        icon_y
-            .saturating_sub(i32::try_from(panel_h).unwrap_or(0))
-            .saturating_sub(MENUBAR_PANEL_GAP)
+        .saturating_add(i32::try_from(icon.h / 2).unwrap_or(0));
+
+    let edge = detect_taskbar_edge(icon, monitor, work_area);
+
+    let (raw_x, raw_y) = match edge {
+        TaskbarEdge::Top => {
+            let anchor_top = icon.bottom().max(work_area.y);
+            (
+                icon_center_x.saturating_sub(pw / 2),
+                anchor_top.saturating_add(gap),
+            )
+        }
+        TaskbarEdge::Bottom => {
+            let anchor_bottom = icon.y.min(work_area.bottom());
+            (
+                icon_center_x.saturating_sub(pw / 2),
+                anchor_bottom.saturating_sub(ph).saturating_sub(gap),
+            )
+        }
+        TaskbarEdge::Left => {
+            let anchor_left = icon.right().max(work_area.x);
+            (
+                anchor_left.saturating_add(gap),
+                icon_center_y.saturating_sub(ph / 2),
+            )
+        }
+        TaskbarEdge::Right => {
+            let anchor_right = icon.x.min(work_area.right());
+            (
+                anchor_right.saturating_sub(pw).saturating_sub(gap),
+                icon_center_y.saturating_sub(ph / 2),
+            )
+        }
     };
 
-    let min_x = screen.x.saturating_add(SCREEN_EDGE_MARGIN);
-    let max_x = screen
-        .x
-        .saturating_add(i32::try_from(screen.w).unwrap_or(0))
-        .saturating_sub(i32::try_from(panel_w).unwrap_or(0))
-        .saturating_sub(SCREEN_EDGE_MARGIN)
+    let min_x = work_area.x.saturating_add(margin);
+    let max_x = work_area
+        .right()
+        .saturating_sub(pw)
+        .saturating_sub(margin)
         .max(min_x);
 
-    let min_y = screen.y;
-    let max_y = screen
-        .y
-        .saturating_add(i32::try_from(screen.h).unwrap_or(0))
-        .saturating_sub(i32::try_from(panel_h).unwrap_or(0))
+    let min_y = work_area.y.saturating_add(margin);
+    let max_y = work_area
+        .bottom()
+        .saturating_sub(ph)
+        .saturating_sub(margin)
         .max(min_y);
 
     (raw_x.clamp(min_x, max_x), raw_y.clamp(min_y, max_y))
@@ -77,8 +200,8 @@ pub fn compute_menubar_panel_position(
 
 /// Computes a tidy position for a sticky opened from the menu bar panel:
 /// placed beside the panel (to its left if space permits, else to its right,
-/// else directly under the menu bar at the panel's origin), cascading by 24 px
-/// on collision and clamped fully inside `screen`.
+/// else aligned to the panel's origin), cascading by 24 px on collision and
+/// clamped fully inside `screen`.
 pub fn compute_sticky_near_panel_position(
     panel_rect: WindowRect,
     existing_origins: &[(i32, i32)],
@@ -183,8 +306,8 @@ pub fn init_menubar_panel(app: &AppHandle, store: &Store) -> Result<(), String> 
         }
     }
 
-    // Convert to a non-activating floating NSPanel on macOS so it appears over
-    // full-screen apps and across Spaces without pulling the main window forward.
+    // Convert to a non-activating floating NSPanel on macOS (and keep always-on-top
+    // without taskbar presence on Windows) so it appears cleanly over apps.
     if let Err(err) = platform::set_floating(&win, true) {
         eprintln!("Glass Notes: failed to configure menubar panel floating state: {err}");
     }
@@ -193,10 +316,32 @@ pub fn init_menubar_panel(app: &AppHandle, store: &Store) -> Result<(), String> 
     Ok(())
 }
 
+fn monitor_physical_rects(mon: &Monitor) -> (ScreenRect, ScreenRect, f64) {
+    let pos = mon.position();
+    let size = mon.size();
+    let wa = mon.work_area();
+    let scale = mon.scale_factor();
+    let safe_scale = if scale > 0.0 { scale } else { 1.0 };
+
+    let full = ScreenRect {
+        x: pos.x,
+        y: pos.y,
+        w: size.width,
+        h: size.height,
+    };
+    let work = ScreenRect {
+        x: wa.position.x,
+        y: wa.position.y,
+        w: wa.size.width,
+        h: wa.size.height,
+    };
+    (full, work, safe_scale)
+}
+
 fn monitor_for_physical_point(
     app: &AppHandle,
     point: PhysicalPosition<f64>,
-) -> (Option<MonitorBounds>, f64) {
+) -> (ScreenRect, ScreenRect, f64) {
     if let Ok(monitors) = app.available_monitors() {
         for mon in &monitors {
             let pos = mon.position();
@@ -206,21 +351,22 @@ fn monitor_for_physical_point(
             let in_y =
                 point.y >= f64::from(pos.y) && point.y < f64::from(pos.y) + f64::from(size.height);
             if in_x && in_y {
-                let scale = mon.scale_factor();
-                let safe_scale = if scale > 0.0 { scale } else { 1.0 };
-                return (Some(monitor_to_bounds(mon)), safe_scale);
+                return monitor_physical_rects(mon);
             }
         }
     }
 
-    let primary = app.primary_monitor().ok().flatten();
-    let scale = primary
-        .as_ref()
-        .map(|m| m.scale_factor())
-        .filter(|s| *s > 0.0)
-        .unwrap_or(1.0);
-    let bounds = primary.map(|m| monitor_to_bounds(&m));
-    (bounds, scale)
+    if let Ok(Some(primary)) = app.primary_monitor() {
+        return monitor_physical_rects(&primary);
+    }
+
+    let fallback = ScreenRect {
+        x: 0,
+        y: 0,
+        w: 1440,
+        h: 900,
+    };
+    (fallback, fallback, 1.0)
 }
 
 fn is_recently_hidden_by_blur() -> bool {
@@ -246,9 +392,14 @@ fn clear_blur_guard() {
     *guard = None;
 }
 
-fn show_panel_at(app: &AppHandle, win: &WebviewWindow, x: i32, y: i32) -> Result<(), String> {
+fn show_panel_at_physical(
+    app: &AppHandle,
+    win: &WebviewWindow,
+    phys_x: i32,
+    phys_y: i32,
+) -> Result<(), String> {
     clear_blur_guard();
-    let _ = win.set_position(LogicalPosition::new(f64::from(x), f64::from(y)));
+    let _ = win.set_position(PhysicalPosition::new(phys_x, phys_y));
     let _ = win.show();
     platform::focus_floating_window(win)?;
     events::emit_menubar_panel_opened(app);
@@ -287,8 +438,8 @@ pub fn handle_menubar_panel_blur(app: &AppHandle) {
     }
 }
 
-/// Toggles the menu bar panel anchored directly under (or above on bottom
-/// taskbars) the clicked tray icon rect.
+/// Toggles the menu bar / tray notes panel anchored directly to the clicked
+/// tray icon rect and clamped inside the monitor's usable work area.
 pub fn toggle_menubar_panel_at_rect(
     app: &AppHandle,
     icon_rect: Rect,
@@ -308,44 +459,38 @@ pub fn toggle_menubar_panel_at_rect(
         return Ok(false);
     }
 
-    let (maybe_screen, scale) = monitor_for_physical_point(app, click_pos);
-    let screen = match maybe_screen {
-        Some(s) => s,
-        None => {
-            let (_, primary) = collect_monitors(app);
-            primary.unwrap_or(MonitorBounds {
-                id: "primary".to_string(),
-                x: 0,
-                y: 0,
-                w: 1440,
-                h: 900,
-            })
-        }
+    let (monitor_rect, work_area_rect, scale) = monitor_for_physical_point(app, click_pos);
+
+    let icon_phys_pos = icon_rect.position.to_physical::<f64>(scale);
+    let icon_phys_size = icon_rect.size.to_physical::<f64>(scale);
+    let icon = ScreenRect {
+        x: icon_phys_pos.x.round() as i32,
+        y: icon_phys_pos.y.round() as i32,
+        w: icon_phys_size.width.round().max(1.0) as u32,
+        h: icon_phys_size.height.round().max(1.0) as u32,
     };
 
-    let logical_pos = icon_rect.position.to_logical::<f64>(scale);
-    let logical_size = icon_rect.size.to_logical::<f64>(scale);
-    let icon_x = logical_pos.x.round() as i32;
-    let icon_y = logical_pos.y.round() as i32;
-    let icon_w = logical_size.width.round().max(1.0) as u32;
-    let icon_h = logical_size.height.round().max(1.0) as u32;
+    let panel_w = (f64::from(MENUBAR_PANEL_WIDTH) * scale).round().max(1.0) as u32;
+    let panel_h = (f64::from(MENUBAR_PANEL_HEIGHT) * scale).round().max(1.0) as u32;
+    let gap = (f64::from(MENUBAR_PANEL_GAP) * scale).round() as i32;
+    let margin = (f64::from(SCREEN_EDGE_MARGIN) * scale).round() as i32;
 
-    let (x, y) = compute_menubar_panel_position(
-        icon_x,
-        icon_y,
-        icon_w,
-        icon_h,
-        MENUBAR_PANEL_WIDTH,
-        MENUBAR_PANEL_HEIGHT,
-        &screen,
+    let (phys_x, phys_y) = compute_menubar_panel_position_in_work_area(
+        icon,
+        panel_w,
+        panel_h,
+        monitor_rect,
+        work_area_rect,
+        gap,
+        margin,
     );
 
-    show_panel_at(app, &win, x, y)?;
+    show_panel_at_physical(app, &win, phys_x, phys_y)?;
     Ok(true)
 }
 
 /// Toggles the menu bar panel without an explicit tray click rect (e.g. from a
-/// command), anchoring near the cursor or top-right of the primary screen.
+/// command), anchoring near the cursor or the primary monitor's work area.
 pub fn toggle_menubar_panel(app: &AppHandle) -> Result<bool, String> {
     let Some(win) = app.get_webview_window(MENUBAR_PANEL_LABEL) else {
         return Err("Menu bar panel window is not initialized".to_string());
@@ -361,38 +506,52 @@ pub fn toggle_menubar_panel(app: &AppHandle) -> Result<bool, String> {
         return Ok(false);
     }
 
-    let (_, primary) = collect_monitors(app);
-    let screen = primary.unwrap_or(MonitorBounds {
-        id: "primary".to_string(),
-        x: 0,
-        y: 0,
-        w: 1440,
-        h: 900,
-    });
-
-    let (x, y) = if let Ok(phys) = app.cursor_position() {
-        let (maybe_mon, scale) = monitor_for_physical_point(app, phys);
-        let target = maybe_mon.unwrap_or(screen);
-        let logical = phys.to_logical::<f64>(scale);
-        compute_menubar_panel_position(
-            logical.x.round() as i32,
-            logical.y.round() as i32,
-            24,
-            24,
-            MENUBAR_PANEL_WIDTH,
-            MENUBAR_PANEL_HEIGHT,
-            &target,
+    let (phys_x, phys_y) = if let Ok(phys) = app.cursor_position() {
+        let (monitor_rect, work_area_rect, scale) = monitor_for_physical_point(app, phys);
+        let icon_dim = (24.0 * scale).round().max(1.0) as u32;
+        let icon = ScreenRect {
+            x: phys.x.round() as i32,
+            y: phys.y.round() as i32,
+            w: icon_dim,
+            h: icon_dim,
+        };
+        let panel_w = (f64::from(MENUBAR_PANEL_WIDTH) * scale).round().max(1.0) as u32;
+        let panel_h = (f64::from(MENUBAR_PANEL_HEIGHT) * scale).round().max(1.0) as u32;
+        let gap = (f64::from(MENUBAR_PANEL_GAP) * scale).round() as i32;
+        let margin = (f64::from(SCREEN_EDGE_MARGIN) * scale).round() as i32;
+        compute_menubar_panel_position_in_work_area(
+            icon,
+            panel_w,
+            panel_h,
+            monitor_rect,
+            work_area_rect,
+            gap,
+            margin,
         )
     } else {
+        let (_, primary) = collect_monitors(app);
+        let screen = primary.unwrap_or(MonitorBounds {
+            id: "primary".to_string(),
+            x: 0,
+            y: 0,
+            w: 1440,
+            h: 900,
+            scale_factor: 1.0,
+        });
+        let scale = screen.scale_factor;
         let top_right_x = screen
             .x
             .saturating_add(i32::try_from(screen.w).unwrap_or(1440))
             .saturating_sub(i32::try_from(MENUBAR_PANEL_WIDTH).unwrap_or(320))
             .saturating_sub(SCREEN_EDGE_MARGIN);
-        (top_right_x, screen.y.saturating_add(34))
+        let top_right_y = screen.y.saturating_add(SCREEN_EDGE_MARGIN);
+        (
+            (f64::from(top_right_x) * scale).round() as i32,
+            (f64::from(top_right_y) * scale).round() as i32,
+        )
     };
 
-    show_panel_at(app, &win, x, y)?;
+    show_panel_at_physical(app, &win, phys_x, phys_y)?;
     Ok(true)
 }
 
@@ -445,98 +604,209 @@ pub fn open_note_in_main_from_menubar(
 mod tests {
     use super::*;
 
-    fn mac_screen() -> MonitorBounds {
-        MonitorBounds {
-            id: "Built-in:1512x982".to_string(),
+    fn mac_screen() -> (ScreenRect, ScreenRect) {
+        let full = ScreenRect {
             x: 0,
             y: 0,
             w: 1512,
             h: 982,
-        }
+        };
+        let work = ScreenRect {
+            x: 0,
+            y: 25,
+            w: 1512,
+            h: 957,
+        };
+        (full, work)
     }
 
     #[test]
     fn centers_panel_under_top_menubar_icon_and_clamps_right_edge() {
-        let screen = mac_screen();
+        let (full, work) = mac_screen();
 
         // Centered icon near middle of top menu bar.
-        let (x, y) = compute_menubar_panel_position(
-            700,
-            0,
-            24,
-            24,
+        let (x, y) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 700,
+                y: 0,
+                w: 24,
+                h: 25,
+            },
             MENUBAR_PANEL_WIDTH,
             MENUBAR_PANEL_HEIGHT,
-            &screen,
+            full,
+            work,
+            MENUBAR_PANEL_GAP,
+            SCREEN_EDGE_MARGIN,
         );
         assert_eq!(x, 552); // 700 + 12 - 160
-        assert_eq!(y, 30); // 0 + 24 + 6
+        assert_eq!(y, 33); // max(work.y + margin = 33, 25 + 6 = 31)
 
-        // Icon near right edge clamps cleanly inside screen with 8 px margin.
-        let (rx, ry) = compute_menubar_panel_position(
-            1480,
-            0,
-            24,
-            24,
+        // Icon near right edge clamps cleanly inside work area with margin.
+        let (rx, ry) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 1480,
+                y: 0,
+                w: 24,
+                h: 25,
+            },
             MENUBAR_PANEL_WIDTH,
             MENUBAR_PANEL_HEIGHT,
-            &screen,
+            full,
+            work,
+            MENUBAR_PANEL_GAP,
+            SCREEN_EDGE_MARGIN,
         );
         assert_eq!(rx, 1512 - 320 - 8);
-        assert_eq!(ry, 30);
+        assert_eq!(ry, 33);
     }
 
     #[test]
-    fn clamps_panel_to_left_and_bottom_bounds_on_secondary_or_small_screen() {
-        let small_left_screen = MonitorBounds {
-            id: "Left:800x480".to_string(),
-            x: -800,
-            y: 100,
-            w: 800,
-            h: 480,
+    fn opens_above_bottom_windows_taskbar_and_clamps_to_work_area() {
+        let full = ScreenRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        };
+        let work = ScreenRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1032, // 48 px Windows 11 taskbar at bottom
         };
 
-        // Near left edge of negative-x secondary monitor.
-        let (x, y) = compute_menubar_panel_position(
-            -795,
-            100,
-            20,
-            24,
+        let (x, y) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 1780,
+                y: 1036,
+                w: 24,
+                h: 40,
+            },
             MENUBAR_PANEL_WIDTH,
             MENUBAR_PANEL_HEIGHT,
-            &small_left_screen,
+            full,
+            work,
+            MENUBAR_PANEL_GAP,
+            SCREEN_EDGE_MARGIN,
         );
-        assert_eq!(x, -800 + 8);
-        // Bottom clamp: 100 + 480 - 460 = 120, whereas raw_y = 130 -> clamps to 120.
-        assert_eq!(y, 120);
+        assert_eq!(x, 1920 - 320 - 8);
+        // Bottom edge of panel must stay above work_area.bottom() - margin (1032 - 8 = 1024).
+        assert_eq!(y, 1032 - 460 - 8);
+        assert!(y + MENUBAR_PANEL_HEIGHT as i32 <= work.bottom());
     }
 
     #[test]
-    fn opens_above_icon_when_tray_is_on_bottom_taskbar() {
-        let win_screen = MonitorBounds {
-            id: "Primary:1920x1080".to_string(),
+    fn opens_beside_left_and_right_windows_taskbars_inside_work_area() {
+        let full = ScreenRect {
             x: 0,
             y: 0,
             w: 1920,
             h: 1080,
         };
 
-        let (x, y) = compute_menubar_panel_position(
-            1780,
-            1040,
-            24,
-            40,
+        // Left-docked taskbar (64 px wide).
+        let left_work = ScreenRect {
+            x: 64,
+            y: 0,
+            w: 1856,
+            h: 1080,
+        };
+        let (lx, ly) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 10,
+                y: 960,
+                w: 40,
+                h: 24,
+            },
             MENUBAR_PANEL_WIDTH,
             MENUBAR_PANEL_HEIGHT,
-            &win_screen,
+            full,
+            left_work,
+            MENUBAR_PANEL_GAP,
+            SCREEN_EDGE_MARGIN,
         );
-        assert_eq!(x, 1920 - 320 - 8);
-        assert_eq!(y, 1040 - 460 - 6);
+        assert!(lx >= left_work.x + SCREEN_EDGE_MARGIN);
+        assert!(ly + MENUBAR_PANEL_HEIGHT as i32 <= left_work.bottom() - SCREEN_EDGE_MARGIN);
+
+        // Right-docked taskbar (64 px wide).
+        let right_work = ScreenRect {
+            x: 0,
+            y: 0,
+            w: 1856,
+            h: 1080,
+        };
+        let (rx, ry) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 1868,
+                y: 960,
+                w: 40,
+                h: 24,
+            },
+            MENUBAR_PANEL_WIDTH,
+            MENUBAR_PANEL_HEIGHT,
+            full,
+            right_work,
+            MENUBAR_PANEL_GAP,
+            SCREEN_EDGE_MARGIN,
+        );
+        assert!(rx + MENUBAR_PANEL_WIDTH as i32 <= right_work.right() - SCREEN_EDGE_MARGIN);
+        assert!(ry + MENUBAR_PANEL_HEIGHT as i32 <= right_work.bottom() - SCREEN_EDGE_MARGIN);
+    }
+
+    #[test]
+    fn positions_panel_accurately_on_secondary_mixed_dpi_monitor_in_physical_pixels() {
+        // Primary monitor: 1920x1080 @ 100%; Secondary to the right: 3840x2160 @ 150%.
+        let secondary_full = ScreenRect {
+            x: 1920,
+            y: 0,
+            w: 3840,
+            h: 2160,
+        };
+        let secondary_work = ScreenRect {
+            x: 1920,
+            y: 0,
+            w: 3840,
+            h: 2088, // 72 px physical taskbar at 150%
+        };
+        let scale = 1.5;
+        let panel_w = (f64::from(MENUBAR_PANEL_WIDTH) * scale).round() as u32; // 480
+        let panel_h = (f64::from(MENUBAR_PANEL_HEIGHT) * scale).round() as u32; // 690
+        let gap = (f64::from(MENUBAR_PANEL_GAP) * scale).round() as i32; // 9
+        let margin = (f64::from(SCREEN_EDGE_MARGIN) * scale).round() as i32; // 12
+
+        let (x, y) = compute_menubar_panel_position_in_work_area(
+            ScreenRect {
+                x: 5500,
+                y: 2096,
+                w: 36,
+                h: 60,
+            },
+            panel_w,
+            panel_h,
+            secondary_full,
+            secondary_work,
+            gap,
+            margin,
+        );
+
+        // Panel stays completely inside secondary monitor's physical work area.
+        assert!(x >= secondary_work.x + margin);
+        assert!(x + panel_w as i32 <= secondary_work.right() - margin);
+        assert!(y >= secondary_work.y + margin);
+        assert!(y + panel_h as i32 <= secondary_work.bottom() - margin);
     }
 
     #[test]
     fn places_sticky_beside_panel_and_cascades_on_collision() {
-        let screen = mac_screen();
+        let screen = MonitorBounds {
+            id: "Built-in:1512x982".to_string(),
+            x: 0,
+            y: 0,
+            w: 1512,
+            h: 982,
+            scale_factor: 2.0,
+        };
         let panel = WindowRect {
             x: 1184,
             y: 30,

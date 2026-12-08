@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{LazyLock, Mutex};
@@ -14,6 +16,20 @@ const APP_IDENTIFIER: &str = "app.glassnotes.desktop";
 const WINDOWS_11_MIN_BUILD: u64 = 22000;
 const DRAG_RESTORE_DELAY: Duration = Duration::from_millis(150);
 
+// Win32 DWM attribute constants for Windows 11 native rounded corners.
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+const DWMWCP_ROUND: u32 = 2;
+
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: *mut c_void,
+        dw_attribute: u32,
+        pv_attribute: *const c_void,
+        cb_attribute: u32,
+    ) -> i32;
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct WindowGlassState {
     strength: GlassStrength,
@@ -24,6 +40,16 @@ struct WindowGlassState {
 static WINDOW_STATES: LazyLock<Mutex<HashMap<String, WindowGlassState>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+pub fn is_macos() -> bool {
+    false
+}
+
+pub fn tray_toggle_on_mouse_up() -> bool {
+    // On Windows, toggling on MouseButtonState::Up prevents WM_LBUTTONUP over
+    // the taskbar from stealing focus immediately after the panel opens.
+    true
+}
+
 pub fn default_app_data_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|appdata| PathBuf::from(appdata).join(APP_IDENTIFIER))
 }
@@ -32,7 +58,32 @@ pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
 }
 
-pub fn prepare_panel(_window: &WebviewWindow) -> Result<(), String> {
+/// Applies Windows 11 native DWM rounded corners to undecorated glass windows
+/// (`main`, stickies, and the tray notes panel). No-op on Windows 10.
+pub fn prepare_panel(window: &WebviewWindow) -> Result<(), String> {
+    if !is_windows_11(&tauri_plugin_os::version()) {
+        return Ok(());
+    }
+
+    let hwnd = window
+        .hwnd()
+        .map_err(|err| format!("Failed to access HWND for '{}': {err}", window.label()))?;
+    let preference = DWMWCP_ROUND;
+    let hr = unsafe {
+        DwmSetWindowAttribute(
+            hwnd.0,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&preference as *const u32).cast::<c_void>(),
+            size_of::<u32>() as u32,
+        )
+    };
+    if hr < 0 {
+        return Err(format!(
+            "DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE) failed for '{}' (HRESULT 0x{:08x})",
+            window.label(),
+            hr as u32
+        ));
+    }
     Ok(())
 }
 
@@ -44,10 +95,13 @@ pub fn set_floating(window: &WebviewWindow, floating: bool) -> Result<(), String
     window
         .set_always_on_top(floating)
         .map_err(|err| format!("Failed to update Windows always-on-top state: {err}"))?;
-    // Keep the floating main window visible in the Windows taskbar.
-    window
-        .set_skip_taskbar(false)
-        .map_err(|err| format!("Failed to keep Windows taskbar presence: {err}"))?;
+    // Keep the floating main window visible in the Windows taskbar without
+    // overriding skip_taskbar(true) on the tray notes panel.
+    if window.label() == "main" {
+        window
+            .set_skip_taskbar(false)
+            .map_err(|err| format!("Failed to keep Windows taskbar presence: {err}"))?;
+    }
     Ok(())
 }
 
@@ -111,7 +165,10 @@ pub fn handle_window_moved(window: &WebviewWindow) {
         };
 
         if strength_to_restore != GlassStrength::Off {
-            let _ = apply_effect_only(&win, strength_to_restore);
+            let win_for_ui = win.clone();
+            let _ = win.run_on_main_thread(move || {
+                let _ = apply_effect_only(&win_for_ui, strength_to_restore);
+            });
         }
     });
 }
@@ -236,5 +293,11 @@ mod tests {
         assert!(light < medium);
         assert!(medium < heavy);
         assert!(heavy <= 32);
+    }
+
+    #[test]
+    fn uses_mouse_up_for_windows_tray_toggle_and_non_macos_identity() {
+        assert!(!is_macos());
+        assert!(tray_toggle_on_mouse_up());
     }
 }

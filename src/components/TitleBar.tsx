@@ -272,7 +272,7 @@ export function TitleBar({
         </>
       ) : (
         <>
-          <div className={styles.leftGroup}>
+          <div className={styles.leftGroup} data-tauri-drag-region>
             {!isFloating && sidebarToggleButton}
             <span className={styles.title} data-tauri-drag-region>
               Glass Notes

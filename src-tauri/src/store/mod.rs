@@ -14,6 +14,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::platform;
 use crate::store::derive::{derive_preview, derive_title, detect_has_tasks};
 use crate::store::id::{new_uuid_v7, now_unix_ms};
 use crate::store::migrations::{apply_migrations, SCHEMA_VERSION_KEY};
@@ -23,32 +24,42 @@ pub use crate::store::stickies::StickyRecord;
 pub const DB_FILENAME: &str = "glassnotes.db";
 const WELCOME_SEEDED_KEY: &str = "welcome_seeded";
 
-const WELCOME_NOTE_BODY: &str = "# Welcome to Glass Notes
+pub fn welcome_note_body(is_macos: bool) -> String {
+    let (primary, global_mod) = if is_macos {
+        ("Cmd", "Ctrl+Option")
+    } else {
+        ("Ctrl", "Ctrl+Alt")
+    };
+
+    format!(
+        "# Welcome to Glass Notes
 
 Your frosted-glass notepad that stays out of your way until you need it.
 
 ## Getting Started
 - Notes are stored locally as plain **Markdown** and autosaved automatically.
 - Click checkboxes right inside your notes:
-  - [ ] Create a new note (`Cmd/Ctrl+N`)
-  - [ ] Float the main window above other apps (`Cmd/Ctrl+Shift+F`)
-  - [ ] Pop a note out as a tinted sticky window (`Cmd/Ctrl+Shift+S`)
+  - [ ] Create a new note (`{primary}+N`)
+  - [ ] Float the main window above other apps (`{primary}+Shift+F`)
+  - [ ] Pop a note out as a tinted sticky window (`{primary}+Shift+S`)
   - [ ] Drag and drop `.md`, `.txt`, `.json`, or a backdrop image onto this window
   - [x] Open Glass Notes for the first time
 
 ## Shortcuts
-- `Cmd/Ctrl+N` — New note
-- `Cmd/Ctrl+W` — Close active tab
-- `Cmd/Ctrl+F` — Focus search
-- `Cmd/Ctrl+\\` — Show or hide sidebar
-- `Cmd/Ctrl+,` — Open Settings
-- `Cmd/Ctrl+Shift+P` — Pin or unpin the active note
-- `Cmd/Ctrl+Shift+F` — Float on Top
-- `Cmd/Ctrl+Shift+S` — Pop out as sticky
+- `{primary}+N` — New note
+- `{primary}+W` — Close active tab
+- `{primary}+F` — Focus search
+- `{primary}+\\` — Show or hide sidebar
+- `{primary}+,` — Open Settings
+- `{primary}+Shift+P` — Pin or unpin the active note
+- `{primary}+Shift+F` — Float on Top
+- `{primary}+Shift+S` — Pop out as sticky
 - `Ctrl+Tab` / `Ctrl+Shift+Tab` — Switch tabs
-- `Ctrl+Option+N` (`Ctrl+Alt+N` on Windows) — Global quick sticky note
-- `Ctrl+Option+S` (`Ctrl+Alt+S` on Windows) — Global show or hide all stickies
-";
+- `{global_mod}+N` — Global quick sticky note
+- `{global_mod}+S` — Global show or hide all stickies
+"
+    )
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
@@ -147,7 +158,7 @@ impl Store {
             return Ok(None);
         }
 
-        self.create_note(Some(WELCOME_NOTE_BODY.to_string()))
+        self.create_note(Some(welcome_note_body(platform::is_macos())))
             .map(Some)
     }
 
@@ -1228,5 +1239,22 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn formats_welcome_note_shortcuts_per_os() {
+        let win = welcome_note_body(false);
+        assert!(win.contains("`Ctrl+N`"));
+        assert!(win.contains("`Ctrl+Shift+F`"));
+        assert!(win.contains("`Ctrl+Alt+N`"));
+        assert!(win.contains("`Ctrl+Alt+S`"));
+        assert!(!win.contains("Cmd"));
+        assert!(!win.contains("Option"));
+
+        let mac = welcome_note_body(true);
+        assert!(mac.contains("`Cmd+N`"));
+        assert!(mac.contains("`Cmd+Shift+F`"));
+        assert!(mac.contains("`Ctrl+Option+N`"));
+        assert!(mac.contains("`Ctrl+Option+S`"));
     }
 }

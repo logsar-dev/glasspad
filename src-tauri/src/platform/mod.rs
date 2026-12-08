@@ -50,6 +50,44 @@ impl FromStr for GlassStrength {
     }
 }
 
+/// Returns true when running on macOS (kept behind `platform/` so OS checks
+/// never leak into shared modules).
+pub fn is_macos() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::is_macos()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::is_macos()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+/// Returns true when left-clicking the tray icon should toggle the notes panel
+/// on mouse-up rather than mouse-down (Windows taskbar releases focus on up).
+pub fn tray_toggle_on_mouse_up() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::tray_toggle_on_mouse_up()
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        windows::tray_toggle_on_mouse_up()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        true
+    }
+}
+
 /// Registers OS-specific plugins (such as `tauri-nspanel` on macOS) without
 /// leaking platform `#[cfg]` checks outside `platform/`.
 pub fn init_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R> {
