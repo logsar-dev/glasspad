@@ -157,4 +157,4 @@ docs/phases/         one brief per phase
 | 6 | System features | Done — CI green, see docs/reports/phase-6.md |
 | 7 | Backdrops and files | Done — CI green (verified in Phase 8 run 47678674455), see docs/reports/phase-7.md |
 | 8 | Hardening and 1.0 release | Done — macOS 1.0.0 and 1.1.0 (signed & notarized) released |
-| W | Windows pass (1.2.0) | Part A & B built — CI green (run 48116758854), ready for owner `v1.2.0-rc.1` dry run & Windows 11 QA; see `docs/reports/windows-pass.md` and `docs/reviews/windows-checklist.md` |
+| W | Windows pass (1.2.0) | Part A & B built — CI green (run 48116758854), ready for owner `v1.2.0-rc.1` dry run & Windows 11 QA; see `docs/reports/windows-pass.md` and `docs/reviews/windows-checklist.md`. Windows 11 QA fixes (IPC deadlock, stickies) in `docs/reports/windows-fixes.md`; needs an rc.2 installer check |
