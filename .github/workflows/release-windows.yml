@@ -255,6 +255,10 @@ jobs:
           ASSET_SIG="${ASSET_EXE}.sig"
           cp "$EXE_SRC" "${STAGE_DIR}/${ASSET_EXE}"
           cp "$SIG_SRC" "${STAGE_DIR}/${ASSET_SIG}"
+          # Version-less copy of the same installer for the README's permanent
+          # .../releases/latest/download/Glass-Notes-Windows-setup.exe link.
+          STABLE_EXE="Glass-Notes-Windows-setup.exe"
+          cp "${STAGE_DIR}/${ASSET_EXE}" "${STAGE_DIR}/${STABLE_EXE}"
 
           # Verify the GitHub Release exists before downloading latest.json.
           if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
@@ -288,6 +292,7 @@ jobs:
             --repo "$REPO" \
             --clobber \
             "${STAGE_DIR}/${ASSET_EXE}" \
+            "${STAGE_DIR}/${STABLE_EXE}" \
             "${STAGE_DIR}/${ASSET_SIG}" \
             "${STAGE_DIR}/latest.json"
 

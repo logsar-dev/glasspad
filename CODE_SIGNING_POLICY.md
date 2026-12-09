@@ -1,6 +1,9 @@
 # Code Signing Policy
 
-Free code signing provided by SignPath.io, certificate by SignPath Foundation
+> **Status (December 2026):** Windows releases are currently **not code-signed**.
+> An application to the SignPath Foundation open-source programme was not
+> approved. The build and review rules below still apply to every Windows
+> release, and will apply to whichever signing service is used next.
 
 This policy covers how Glass Notes release binaries for Windows are built,
 reviewed and signed. Glass Notes is open source under the [MIT licence](LICENSE).
@@ -10,7 +13,8 @@ reviewed and signed. Glass Notes is open source under the [MIT licence](LICENSE)
 Only one file is signed: the Windows NSIS installer published on
 [GitHub Releases](https://github.com/logsar-dev/glasspad/releases):
 
-- `Glass-Notes-<version>-x64-setup.exe`
+- `Glass-Notes-<version>-x64-setup.exe`, and its identical version-less copy
+  `Glass-Notes-Windows-setup.exe` (same bytes, used for the permanent download link)
 
 macOS builds are signed separately with the project's Apple Developer ID and
 are not covered by this policy.

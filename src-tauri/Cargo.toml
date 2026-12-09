@@ -1,8 +1,10 @@
 [package]
 name = "glass-notes"
 version = "1.2.0"
-description = "Glass Notes — frosted-glass floating notepad"
-authors = ["Glass Notes Contributors"]
+description = "Glass Notes — frosted-glass notepad with floating sticky notes for macOS and Windows"
+authors = ["Balogun Al-amin"]
+repository = "https://github.com/logsar-dev/glasspad"
+homepage = "https://github.com/logsar-dev/glasspad"
 license = "MIT"
 edition = "2021"
 

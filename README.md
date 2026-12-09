@@ -1,164 +1,75 @@
-# Glass Notes
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Glass Notes — a frosted-glass notepad that floats above your work" width="100%">
+</p>
 
-Glass Notes is a frosted-glass notepad for macOS and Windows. Notes float above other apps as sticky-note windows, built from a single Tauri 2 + React + TypeScript codebase.
+<p align="center">
+  <a href="https://github.com/logsar-dev/glasspad/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/logsar-dev/glasspad?label=release"></a>
+  <a href="https://github.com/logsar-dev/glasspad/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/logsar-dev/glasspad/total"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-blue">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/logsar-dev/glasspad"></a>
+  <a href="https://github.com/logsar-dev/glasspad/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/logsar-dev/glasspad/actions/workflows/ci.yml/badge.svg"></a>
+</p>
 
-## Prerequisites
+**Glass Notes** is a lightweight notepad for macOS and Windows with a see-through, frosted-glass look. Pop any note out as a floating sticky, keep it above the app you're working in, and pick notes straight from the menu bar or system tray. Everything is stored as plain Markdown on your own computer — no account, no cloud, no tracking.
 
-### Common (macOS and Windows)
+## Download
 
-- **Rust** via [rustup](https://rustup.rs/) (stable toolchain with `rustfmt` and `clippy`)
-- **Node.js** 22+ and **pnpm** (`corepack enable` or `npm install -g pnpm`)
+| Platform                              | Download                                                                                                                         | Notes                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **macOS** 13+ (Apple Silicon & Intel) | [**Download for Mac (.dmg)**](https://github.com/logsar-dev/glasspad/releases/latest/download/Glass-Notes-macOS.dmg)             | Signed and notarized by Apple. Open the `.dmg` and drag Glass Notes to Applications.                                                               |
+| **Windows** 10 22H2 / 11 (x64)        | [**Download for Windows (.exe)**](https://github.com/logsar-dev/glasspad/releases/latest/download/Glass-Notes-Windows-setup.exe) | Installs for your user, no admin needed. Not yet code-signed: if SmartScreen says _"Windows protected your PC"_, click **More info → Run anyway**. |
 
-### macOS
+All versions and release notes: [GitHub Releases](https://github.com/logsar-dev/glasspad/releases). The app updates itself when a new version is out.
 
-- **Xcode Command Line Tools**: `xcode-select --install`
-- For universal builds (`universal-apple-darwin`), install both Rust targets:
-  ```bash
-  rustup target add aarch64-apple-darwin x86_64-apple-darwin
-  ```
+## Screenshots
 
-### Windows
+<p align="center">
+  <img src="docs/images/main-window.png" alt="Main window with the notes sidebar, tabs and Markdown editor" width="720">
+</p>
+<p align="center">
+  <img src="docs/images/stickies.png" alt="Tinted sticky notes floating over other apps" width="354">
+  <img src="docs/images/menubar-panel.png" alt="Notes panel opened from the menu bar" width="354">
+</p>
 
-- **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10)
-- **Visual Studio C++ Build Tools** (Desktop development with C++ workload, including MSVC and Windows SDK)
+## Features
 
-## Getting Started
+- **Frosted glass you can see through** — Clear, Light, Medium and Heavy glass, dark and light themes, adjustable opacity and text size.
+- **Float on Top** — shrink the main window into a compact panel that stays above other apps, even over full-screen apps on macOS.
+- **Sticky notes** — pop any note out as its own window with five tints, its own opacity, roll-up to a slim title bar, always-on-top and click-through. _Stickies Only_ hides the main window.
+- **Menu bar / tray panel** — one click on the icon shows your pinned and recent notes with search; pick one and it opens as a sticky.
+- **Markdown editor** — headings, lists, code and clickable `- [ ]` checkboxes; tabs, pinning, search across all notes, and a Tasks filter.
+- **Never lose a word** — autosave as you type, a save on quit, daily backups, and undo for deleted notes.
+- **Built for focus** — global shortcuts, hide from screen sharing, launch at login, and reference backdrops (grid, studio scenes or your own image) to write over.
+- **Your files, your data** — import and export `.md`, `.txt` and full `.json` backups; drag and drop files onto the window.
 
-Install frontend dependencies:
+### Keyboard shortcuts
 
-```bash
-pnpm install
-```
+| Action                   | macOS | Windows      |
+| ------------------------ | ----- | ------------ |
+| New note                 | ⌘N    | Ctrl+N       |
+| Quick note from anywhere | ⌃⌥N   | Ctrl+Alt+N   |
+| Show / hide all stickies | ⌃⌥S   | Ctrl+Alt+S   |
+| Float on Top             | ⌘⇧F   | Ctrl+Shift+F |
+| Pop out as sticky        | ⌘⇧S   | Ctrl+Shift+S |
+| Search                   | ⌘F    | Ctrl+F       |
+| Settings                 | ⌘,    | Ctrl+,       |
 
-Run the desktop app in development mode:
+## Privacy
 
-```bash
-pnpm tauri dev
-```
+Glass Notes has no accounts, analytics or telemetry. Notes, settings and backups stay in the app's data folder on your computer. The only network request is the update check against this repository's GitHub Releases.
 
-## Checks and Tests
+## Built with
 
-```bash
-pnpm lint                                    # TypeScript check, ESLint, and Prettier
-pnpm test                                    # Vitest unit tests
-(cd src-tauri && cargo fmt --check)          # Rust formatting check
-(cd src-tauri && cargo clippy -- -D warnings) # Rust lints
-(cd src-tauri && cargo test)                 # Rust unit tests
-```
+[Tauri 2](https://tauri.app) and Rust · React 19 and TypeScript · CodeMirror 6 · SQLite with full-text search · native macOS glass and Windows Acrylic.
 
-## Building
+The project was planned, built and reviewed phase by phase with AI coding agents; the briefs, reports and reviews are kept in [`docs/`](docs/README.md).
 
-Build an unsigned desktop bundle for the current platform:
+## Contributing and building from source
 
-```bash
-pnpm tauri build
-```
+Bug reports and ideas are welcome in [Issues](https://github.com/logsar-dev/glasspad/issues). To build and run it yourself, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Release steps are in [docs/RELEASING.md](docs/RELEASING.md).
 
-Build a universal binary on macOS (Apple Silicon + Intel):
-
-```bash
-pnpm tauri build --target universal-apple-darwin
-```
-
-Installers are emitted under `src-tauri/target/release/bundle/` (or `src-tauri/target/universal-apple-darwin/release/bundle/` for macOS universal builds).
-
-## Downloading & First Launch
-
-Download installers from [GitHub Releases](https://github.com/logsar-dev/glasspad/releases/latest):
-
-### macOS (universal: Apple Silicon & Intel)
-
-1. Download `Glass-Notes-<version>-universal.dmg`, open it, and drag **Glass Notes** to **Applications**.
-2. Releases from `1.1.0` onward are Developer ID signed and notarized, so Gatekeeper opens them directly. (If you ever install an ad-hoc build, open **System Settings → Privacy & Security** and click **Open Anyway** once.)
-
-### Windows (Windows 11 & Windows 10 22H2, x64)
-
-1. Download `Glass-Notes-<version>-x64-setup.exe` and run it. It installs per-user (no administrator prompt required) and automatically downloads the WebView2 runtime if it is missing.
-2. Because the Windows installer is not yet Authenticode-signed, Windows SmartScreen will show **"Windows protected your PC"** on first run. Click **More info** and then **Run anyway**. Signing through SignPath Foundation is prepared; see the [code signing policy](CODE_SIGNING_POLICY.md).
-
-Built-in updates on both macOS and Windows verify signatures using Glass Notes' own Tauri updater signing key.
-
-## Releasing
-
-Releases ship macOS and Windows together from the same GitHub Release on `logsar-dev/glasspad`, with a single merged `latest.json` covering both `darwin-*` and `windows-x86_64`.
-
-1. Run the macOS release script on the release Mac:
-
-   ```bash
-   ./scripts/release-macos.sh 1.2.0
-   ```
-
-   This runs local checks, bumps versions, builds the universal macOS `.dmg` and updater archive, signs and notarizes with automatic wait retries, pushes the tag, and publishes the GitHub Release with the macOS assets and initial `latest.json`.
-   - If Apple notarization waiting is interrupted, resume without rebuilding using the printed submission ID:
-     ```bash
-     ./scripts/release-macos.sh 1.2.0 --resume <submission-id>
-     ```
-   - Pre-release tags (such as `1.2.0-rc.1`) are automatically marked as pre-releases on GitHub.
-
-2. Publishing the GitHub Release automatically triggers [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) on `windows-latest`, which:
-   - Checks out the release tag and verifies `src-tauri/tauri.conf.json` matches the tag version,
-   - Builds the signed updater NSIS installer (`Glass-Notes-<version>-x64-setup.exe` + `.sig`),
-   - Downloads the release's `latest.json`, merges `"windows-x86_64"` while preserving all `darwin-*` entries, and uploads the Windows assets and merged `latest.json` back to the release.
-   - To re-run or dry-run Windows packaging against an existing tag (for example a pre-release `v1.2.0-rc.1`), trigger **Actions → Release Windows → Run workflow** with that tag.
-
-### Release prerequisites
-
-- **Release Mac:** Both Apple Rust targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), updater private key at `~/.tauri/glasspad.key` (password prompted interactively, never stored), authenticated `gh auth status`, Developer ID Application certificate in the login keychain, and `xcrun notarytool` keychain profile `glasspad-notary`.
-- **GitHub Actions secrets (`logsar-dev/glasspad`):** `TAURI_SIGNING_PRIVATE_KEY` (contents of `~/.tauri/glasspad.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key password, or empty if none).
-
-### Windows code signing (SignPath Foundation)
-
-Glass Notes has applied for free open-source code signing from SignPath Foundation; see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Signing is built into [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) but stays **off** until the repository variable `SIGNPATH_ENABLED` is `true`. While it is off, the Windows release flow is exactly the unsigned flow described above.
-
-With signing on, the workflow builds the NSIS installer, uploads it as a GitHub Actions artifact, submits it to SignPath with `signpath/github-action-submit-signing-request`, waits (up to 4 hours) for the owner to approve the request in SignPath, downloads the signed installer, checks its Authenticode signature, and then regenerates the updater `.sig` from the signed file with `pnpm tauri signer sign` before merging `latest.json` and uploading. (Authenticode signing changes the installer's bytes, so the `.sig` made at build time would no longer verify.)
-
-To turn signing on once SignPath approves the project:
-
-1. In SignPath, create (or open) the project for `logsar-dev/glasspad`. Link it to this GitHub repository as a trusted build system, and use [`.signpath/artifact-configuration.xml`](.signpath/artifact-configuration.xml) as its artifact configuration. Create a signing policy that requires **manual approval** by the owner.
-2. In SignPath, create an API token for a CI user that may submit signing requests for that project.
-3. In GitHub (**Settings → Secrets and variables → Actions**) on `logsar-dev/glasspad`, add:
-   - Secret `SIGNPATH_API_TOKEN`: the SignPath API token.
-   - Variable `SIGNPATH_ORGANIZATION_ID`: the SignPath organization ID.
-   - Variable `SIGNPATH_PROJECT_SLUG`: the SignPath project slug.
-   - Variable `SIGNPATH_SIGNING_POLICY_SLUG`: the signing policy slug (for example `release-signing`).
-   - Variable `SIGNPATH_ENABLED`: `true`.
-4. Make sure multi-factor authentication is on for both the GitHub and SignPath accounts.
-5. Dry-run on a pre-release tag: **Actions → Release Windows → Run workflow** with a new pre-release tag (for example `v1.2.1-rc.1`). Approve the signing request in SignPath, then confirm the release's `Glass-Notes-<version>-x64-setup.exe` shows a valid digital signature (**Properties → Digital Signatures**) and that the in-app updater installs it.
-
-To turn signing off again, set `SIGNPATH_ENABLED` to `false` (or delete it).
-
-## Folder Layout
-
-```text
-src-tauri/src/
-  main.rs            app start, plugins, tray
-  commands.rs        functions the interface calls
-  crash_log.rs       panic hook, crash reports, runtime error log
-  events.rs          change events sent to every window
-  io.rs              import and export
-  store/             SQLite, migrations, search, backups
-  windows/           main window, float mode, sticky windows, tray panel
-  platform/
-    mod.rs           shared interface (the only entry point to OS code)
-    macos.rs         panels, native glass
-    windows.rs       Acrylic, blur fallback, DWM corners, top-most
-src/
-  app/               main window: sidebar, tabs, editor
-  sticky/            sticky window
-  menubar/           tray / menu bar notes panel
-  components/        title bar, glass panel, toasts, settings
-  editor/            CodeMirror setup, task checkboxes
-  state/             Zustand stores, event listeners
-  theme/             tokens.css, tints, dark and light
-  backdrops/         Studio, Grid, Minimal assets
-tests/               Vitest specs
-scripts/             release-macos.sh, merge-latest-json.py
-.github/workflows/   ci.yml (every push/PR), release-windows.yml (releases)
-docs/phases/         one brief per phase
-```
-
-## License
+## License and signing
 
 Glass Notes is released under the [MIT License](LICENSE). Copyright (c) 2026 Balogun Al-amin.
 
-Windows release signing follows the [code signing policy](CODE_SIGNING_POLICY.md). Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+macOS releases are signed with an Apple Developer ID and notarized. Windows releases are not code-signed yet; see the [code signing policy](CODE_SIGNING_POLICY.md) for how Windows builds are produced.

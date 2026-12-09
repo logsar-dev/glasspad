@@ -3,6 +3,16 @@
   "private": true,
   "license": "MIT",
   "version": "1.2.0",
+  "description": "Frosted-glass notepad with floating sticky notes for macOS and Windows.",
+  "author": "Balogun Al-amin",
+  "homepage": "https://github.com/logsar-dev/glasspad#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/logsar-dev/glasspad.git"
+  },
+  "bugs": {
+    "url": "https://github.com/logsar-dev/glasspad/issues"
+  },
   "packageManager": "pnpm@12.23.0",
   "type": "module",
   "scripts": {

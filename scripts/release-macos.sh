@@ -363,8 +363,12 @@ STAGE_DIR="$(mktemp -d)"
 RELEASE_DMG_NAME="Glass-Notes-${VERSION}-universal.dmg"
 RELEASE_TARBALL_NAME="Glass-Notes-${VERSION}-universal.app.tar.gz"
 RELEASE_SIG_NAME="${RELEASE_TARBALL_NAME}.sig"
+# Version-less copy of the same DMG so README download buttons can use the
+# permanent https://github.com/<repo>/releases/latest/download/<name> link.
+STABLE_DMG_NAME="Glass-Notes-macOS.dmg"
 
 cp "$DMG_PATH" "${STAGE_DIR}/${RELEASE_DMG_NAME}"
+cp "$DMG_PATH" "${STAGE_DIR}/${STABLE_DMG_NAME}"
 cp "$TARBALL_PATH" "${STAGE_DIR}/${RELEASE_TARBALL_NAME}"
 cp "$SIG_PATH" "${STAGE_DIR}/${RELEASE_SIG_NAME}"
 
@@ -436,6 +440,7 @@ if (( IS_PRERELEASE == 1 )); then
 fi
 GH_RELEASE_ARGS+=(
   "${STAGE_DIR}/${RELEASE_DMG_NAME}"
+  "${STAGE_DIR}/${STABLE_DMG_NAME}"
   "${STAGE_DIR}/${RELEASE_TARBALL_NAME}"
   "${STAGE_DIR}/${RELEASE_SIG_NAME}"
   "${STAGE_DIR}/latest.json"
