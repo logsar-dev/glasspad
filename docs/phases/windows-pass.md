@@ -9,8 +9,9 @@ Release, with auto-update. Read `AGENTS.md` first.
   (same code; macOS gets any shared fixes).
 - **No paid code signing yet** (no card). The Windows installer is unsigned:
   SmartScreen shows "Windows protected your PC" once; users click
-  **More info -> Run anyway**. README documents this. Azure Trusted Signing can be
-  added later without other changes.
+  **More info -> Run anyway**. README documents this. Free signing through SignPath
+  Foundation is prepared behind the `SIGNPATH_ENABLED` switch (owner decision
+  2026-12-09; see `CODE_SIGNING_POLICY.md` and `docs/reports/signpath-prep.md`).
 - **Built by GitHub Actions** (the owner has no Windows build machine; the repo
   is public, so Windows runners are free). The owner tests on Windows 11
   (a PC or a VM such as UTM / Parallels) using CI artifacts.
