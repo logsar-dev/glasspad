@@ -1,6 +1,6 @@
 [package]
 name = "glass-notes"
-version = "1.2.0-rc.2"
+version = "1.2.0"
 description = "Glass Notes — frosted-glass floating notepad"
 authors = ["Glass Notes Contributors"]
 edition = "2021"
