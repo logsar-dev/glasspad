@@ -28,7 +28,7 @@ All versions and release notes: [GitHub Releases](https://github.com/logsar-dev/
 </p>
 <p align="center">
   <img src="docs/images/stickies.png" alt="Tinted sticky notes floating over other apps" width="354">
-  <img src="docs/images/menubar-panel.png" alt="Notes panel opened from the menu bar" width="354">
+  <img src="docs/images/sticky-options.png" alt="Sticky note menu with tint, opacity, always-on-top, click-through and roll-up" width="210">
 </p>
 
 ## Features
