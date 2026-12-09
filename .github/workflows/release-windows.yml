@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: write
+  # Lets SignPath read this run and download the unsigned artifact.
+  actions: read
 
 concurrency:
   group: release-windows-${{ github.event.inputs.tag || github.event.release.tag_name }}
@@ -111,6 +113,114 @@ jobs:
           set -euo pipefail
           set +x
           pnpm tauri build --bundles nsis
+
+      # Optional Authenticode signing through SignPath Foundation. Every step
+      # below runs only when the repository variable SIGNPATH_ENABLED is 'true';
+      # otherwise the unsigned flow is unchanged. Signing rewrites the installer
+      # bytes, so the updater .sig from the build is regenerated afterwards and
+      # the stage step below picks up both the signed installer and the new .sig.
+      - name: Verify SignPath configuration
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          set -euo pipefail
+          set +x
+          MISSING=()
+          [[ -n "${SIGNPATH_API_TOKEN:-}" ]] || MISSING+=("secret SIGNPATH_API_TOKEN")
+          [[ -n "${SIGNPATH_ORGANIZATION_ID:-}" ]] || MISSING+=("variable SIGNPATH_ORGANIZATION_ID")
+          [[ -n "${SIGNPATH_PROJECT_SLUG:-}" ]] || MISSING+=("variable SIGNPATH_PROJECT_SLUG")
+          [[ -n "${SIGNPATH_SIGNING_POLICY_SLUG:-}" ]] || MISSING+=("variable SIGNPATH_SIGNING_POLICY_SLUG")
+          if (( ${#MISSING[@]} )); then
+            echo "Error: SIGNPATH_ENABLED is 'true' but these are not set: ${MISSING[*]}." >&2
+            exit 1
+          fi
+          echo "SignPath signing is enabled for this release."
+
+      - name: Stage unsigned installer for SignPath
+        id: unsigned
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          NSIS_DIR="src-tauri/target/release/bundle/nsis"
+          EXE_SRC="$(find "$NSIS_DIR" -maxdepth 1 -type f -name '*-setup.exe' | head -n 1)"
+          if [[ -z "$EXE_SRC" || ! -f "$EXE_SRC" ]]; then
+            echo "Error: built NSIS installer (*-setup.exe) not found in ${NSIS_DIR}." >&2
+            ls -la "$NSIS_DIR" >&2 || true
+            exit 1
+          fi
+          ASSET_EXE="Glass-Notes-${{ steps.meta.outputs.version }}-x64-setup.exe"
+          mkdir -p signpath/unsigned
+          cp "$EXE_SRC" "signpath/unsigned/${ASSET_EXE}"
+          echo "exe-src=${EXE_SRC}" >> "$GITHUB_OUTPUT"
+          echo "asset-exe=${ASSET_EXE}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload unsigned installer artifact
+        id: upload-unsigned
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: glass-notes-${{ steps.meta.outputs.version }}-windows-unsigned
+          path: signpath/unsigned/${{ steps.unsigned.outputs.asset-exe }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Submit signing request to SignPath and download the signed installer
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Every request is approved by hand, so allow up to 4 hours.
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signpath/signed
+
+      - name: Verify Authenticode signature and replace the built installer
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signed = Join-Path 'signpath/signed' '${{ steps.unsigned.outputs.asset-exe }}'
+          if (-not (Test-Path -LiteralPath $signed)) {
+            Get-ChildItem -Recurse 'signpath/signed' | Out-Host
+            throw "Signed installer '$signed' was not returned by SignPath."
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $signed
+          if ($signature.Status -ne 'Valid') {
+            throw "Signed installer has Authenticode status '$($signature.Status)': $($signature.StatusMessage)"
+          }
+          Write-Host "Authenticode signature valid. Signer: $($signature.SignerCertificate.Subject)"
+          Copy-Item -LiteralPath $signed -Destination '${{ steps.unsigned.outputs.exe-src }}' -Force
+
+      - name: Regenerate updater signature for the signed installer
+        if: vars.SIGNPATH_ENABLED == 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          EXE="${{ steps.unsigned.outputs.exe-src }}"
+          # The build-time .sig covers the unsigned bytes and would fail the
+          # updater's check, so remove it and sign the Authenticode-signed file.
+          rm -f "${EXE}.sig"
+          pnpm tauri signer sign --app-version "${{ steps.meta.outputs.version }}" "$EXE"
+          if [[ ! -s "${EXE}.sig" ]]; then
+            echo "Error: updater signature ${EXE}.sig was not regenerated." >&2
+            exit 1
+          fi
+          echo "Regenerated updater signature for the signed installer."
 
       - name: Stage Windows installer, merge latest.json, and upload to GitHub Release
         shell: bash
