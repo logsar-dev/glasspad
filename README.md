@@ -123,7 +123,7 @@ To turn signing on once SignPath approves the project:
    - Variable `SIGNPATH_SIGNING_POLICY_SLUG`: the signing policy slug (for example `release-signing`).
    - Variable `SIGNPATH_ENABLED`: `true`.
 4. Make sure multi-factor authentication is on for both the GitHub and SignPath accounts.
-5. Dry-run on a pre-release tag: **Actions → Release Windows → Run workflow** with, for example, `v1.2.0-rc.2`. Approve the signing request in SignPath, then confirm the release's `Glass-Notes-<version>-x64-setup.exe` shows a valid digital signature (**Properties → Digital Signatures**) and that the in-app updater installs it.
+5. Dry-run on a pre-release tag: **Actions → Release Windows → Run workflow** with a new pre-release tag (for example `v1.2.1-rc.1`). Approve the signing request in SignPath, then confirm the release's `Glass-Notes-<version>-x64-setup.exe` shows a valid digital signature (**Properties → Digital Signatures**) and that the in-app updater installs it.
 
 To turn signing off again, set `SIGNPATH_ENABLED` to `false` (or delete it).
 
